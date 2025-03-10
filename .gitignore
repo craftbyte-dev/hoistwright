@@ -1,0 +1,6 @@
+/hoistwright
+/hoistwright.exe
+*.out
+*.svg
+!examples/*.svg
+/dist/
