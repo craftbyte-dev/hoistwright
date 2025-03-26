@@ -235,3 +235,20 @@ func (s System) Unit(kind Kind) string {
 func (s System) Show(v float64, kind Kind, decimals int) string {
 	return Format(v, kind, s.Unit(kind), decimals)
 }
+
+// decimals is how finely each unit is usually written.
+var decimals = map[string]int{
+	"m": 2, "ft": 1, "m/s": 2, "fpm": 0, "m/s2": 2, "ft/s2": 1, "m/s3": 2, "ft/s3": 1,
+	"kg": 0, "lb": 0, "m2": 2, "ft2": 1, "kW": 1, "hp": 1, "kWh": 2, "kN": 2, "lbf": 0,
+}
+
+// Write writes an SI value in the system's unit for its kind, to the precision usual for
+// that unit.
+func (s System) Write(v float64, kind Kind) string {
+	unit := s.Unit(kind)
+	d, ok := decimals[unit]
+	if !ok {
+		d = 1
+	}
+	return Format(v, kind, unit, d)
+}

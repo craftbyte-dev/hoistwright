@@ -171,3 +171,31 @@ func TestSystems(t *testing.T) {
 		t.Fatal("kind names")
 	}
 }
+
+func TestWriteUsesEachUnitsUsualPrecision(t *testing.T) {
+	cases := []struct {
+		sys  units.System
+		v    float64
+		kind units.Kind
+		want string
+	}{
+		{units.Metric, 2.5, units.Speed, "2.50 m/s"},
+		{units.US, 2.54, units.Speed, "500 fpm"},
+		{units.Metric, 40.3, units.Length, "40.30 m"},
+		{units.US, 40.3, units.Length, "132.2 ft"},
+		{units.Metric, 1275, units.Mass, "1275 kg"},
+		{units.US, 1275, units.Mass, "2811 lb"},
+		{units.Metric, 1, units.Acceleration, "1.00 m/s2"},
+		{units.US, 1, units.Acceleration, "3.3 ft/s2"},
+		{units.Metric, 11000, units.Power, "11.0 kW"},
+		{units.US, 2.8, units.Area, "30.1 ft2"},
+		{units.Metric, 3.6e6, units.Energy, "1.00 kWh"},
+		{units.US, 1000, units.Force, "225 lbf"},
+		{units.Metric, 12.25, units.Duration, "12.2 s"},
+	}
+	for _, c := range cases {
+		if got := c.sys.Write(c.v, c.kind); got != c.want {
+			t.Errorf("%v %v in %s: got %q, want %q", c.v, c.kind, c.sys.Name, got, c.want)
+		}
+	}
+}
