@@ -105,3 +105,23 @@ func span(b *building.Building, g *building.Group) string {
 	}
 	return b.Floors[lo].Name + " to " + b.Floors[hi].Name
 }
+
+// groupNamed picks a group by name, or the only one.
+func groupNamed(b *building.Building, name string) (*building.Group, error) {
+	if name == "" {
+		if len(b.Groups) == 1 {
+			return &b.Groups[0], nil
+		}
+		names := make([]string, len(b.Groups))
+		for i, g := range b.Groups {
+			names[i] = g.Name
+		}
+		return nil, usagef("the building has %d groups: pick one with --group (%s)", len(b.Groups), strings.Join(names, ", "))
+	}
+	for i := range b.Groups {
+		if strings.EqualFold(b.Groups[i].Name, name) {
+			return &b.Groups[i], nil
+		}
+	}
+	return nil, usagef("no group %q in the building", name)
+}

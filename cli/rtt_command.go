@@ -1,0 +1,149 @@
+package cli
+
+import (
+	"fmt"
+
+	"github.com/craftbyte-dev/hoistwright/building"
+	"github.com/craftbyte-dev/hoistwright/rtt"
+	"github.com/craftbyte-dev/hoistwright/units"
+)
+
+func init() {
+	register("rtt", command{
+		summary: "the up peak round trip time, interval and handling capacity of each group",
+		usage:   "hoistwright rtt [--group NAME] [--cars N] [--loading SHARE] [--json] [--units si|us] <building.json>",
+		run:     runRTT,
+	})
+}
+
+// groupsOf is every group, or the one named.
+func groupsOf(b *building.Building, name string) ([]*building.Group, error) {
+	if name != "" {
+		g, err := groupNamed(b, name)
+		if err != nil {
+			return nil, err
+		}
+		return []*building.Group{g}, nil
+	}
+	out := make([]*building.Group, len(b.Groups))
+	for i := range b.Groups {
+		out[i] = &b.Groups[i]
+	}
+	return out, nil
+}
+
+type groupResult struct {
+	group      *building.Group
+	home       string
+	population float64
+	rated      int
+	result     rtt.Result
+}
+
+// upPeak works out a group's round trip with any overrides from the command line.
+func upPeak(b *building.Building, g *building.Group, cars int, loading float64) (groupResult, error) {
+	if cars > 0 {
+		g.Cars = cars
+	}
+	if loading > 0 {
+		g.Loading = loading
+	}
+	z, err := b.Zone(g)
+	if err != nil {
+		return groupResult{}, fmt.Errorf("group %s: %w", g.Name, err)
+	}
+	r, err := b.UpPeak(g)
+	if err != nil {
+		return groupResult{}, fmt.Errorf("group %s: %w", g.Name, err)
+	}
+	_, rated, _ := g.Passengers()
+	home, _ := b.HomeOf(g)
+	return groupResult{group: g, home: b.Floors[home].Name, population: z.Population(), rated: rated, result: r}, nil
+}
+
+func runRTT(e env, args []string) error {
+	fs := flags("rtt")
+	override := unitsFlag(fs)
+	group := fs.String("group", "", "work out only this group")
+	cars := fs.Int("cars", 0, "try this many cars in the group instead of the file's")
+	loading := fs.Float64("loading", 0, "share of rated persons boarding, instead of 0.8")
+	asJSON := fs.Bool("json", false, "write the results as JSON, in SI units")
+	path, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if err := checkUnits(*override); err != nil {
+		return err
+	}
+	if *cars < 0 || *cars > 16 {
+		return usagef("--cars: %d is not a number of cars in a group (1 to 16)", *cars)
+	}
+	if *loading < 0 || *loading > 1 {
+		return usagef("--loading: %v is not a share between 0 and 1", *loading)
+	}
+	b, sys, err := load(path, *override)
+	if err != nil {
+		return err
+	}
+	groups, err := groupsOf(b, *group)
+	if err != nil {
+		return err
+	}
+	var results []groupResult
+	for _, g := range groups {
+		r, err := upPeak(b, g, *cars, *loading)
+		if err != nil {
+			return err
+		}
+		results = append(results, r)
+	}
+	if *asJSON {
+		docs := make([]map[string]any, len(results))
+		for i, gr := range results {
+			docs[i] = rttDoc(gr)
+		}
+		return writeJSON(e, map[string]any{"name": b.Name, "groups": docs})
+	}
+	for i, gr := range results {
+		if i > 0 {
+			fmt.Fprintln(e.stdout)
+		}
+		writeRTT(e, sys, gr)
+	}
+	return nil
+}
+
+func rttDoc(gr groupResult) map[string]any {
+	r := gr.result
+	return map[string]any{
+		"group": gr.group.Name, "cars": r.Cars, "floors": r.Floors, "population": gr.population,
+		"passengers": round(r.Passengers, 2), "stops": round(r.Stops, 3), "reversal": round(r.Reversal, 3),
+		"reversal_height_m": round(r.Height, 2), "tv_s": round(r.FloorTime, 3),
+		"tf1_s": round(r.FlightOne, 3), "ts_s": round(r.StopTime, 3), "rtt_s": round(r.RTT, 2),
+		"interval_s": round(r.Interval, 2), "handling_5min": round(r.Handling, 1),
+		"handling_percent": round(r.Percent(gr.population), 2),
+	}
+}
+
+func writeRTT(e env, sys units.System, gr groupResult) {
+	g, r := gr.group, gr.result
+	fmt.Fprintf(e.stdout, "group %s: up peak, %d cars of %s at %s\n", g.Name, r.Cars,
+		sys.Write(g.Car.Load, units.Mass), sys.Write(g.Drive.Speed, units.Speed))
+	t := newTable(e.stdout, "term", "", "value")
+	t.row("floors above "+gr.home, "N", fmt.Sprintf("%d, %s people", r.Floors, number(gr.population, 0)))
+	t.row("passengers a trip", "P", fmt.Sprintf("%s of %d rated", number(r.Passengers, 1), gr.rated))
+	t.row("probable stops", "S", number(r.Stops, 2))
+	t.row("highest reversal floor", "H", fmt.Sprintf("%s, %s above %s", number(r.Reversal, 2),
+		sys.Write(r.Height, units.Length), gr.home))
+	t.row("one floor at rated speed", "tv", seconds2(r.FloorTime))
+	t.row("flight over one floor", "tf(1)", seconds2(r.FlightOne))
+	t.row("time a stop costs", "ts", seconds2(r.StopTime))
+	t.row("round trip time", "RTT", seconds(r.RTT))
+	t.row("interval", "INT", seconds(r.Interval))
+	t.row("handling capacity", "HC", fmt.Sprintf("%s persons in 5 minutes, %s%% of the population",
+		number(r.Handling, 1), number(r.Percent(gr.population), 1)))
+	t.flush()
+}
+
+// seconds2 writes a short duration to two decimals.
+func seconds2(v float64) string { return number(v, 2) + " s" }

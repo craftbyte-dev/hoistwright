@@ -1,0 +1,96 @@
+package cli_test
+
+import (
+	"encoding/json"
+	"math"
+	"strings"
+	"testing"
+
+	"github.com/craftbyte-dev/hoistwright/cli"
+	"github.com/craftbyte-dev/hoistwright/config"
+	"github.com/craftbyte-dev/hoistwright/units"
+)
+
+func TestRTTShowsItsWorking(t *testing.T) {
+	path := buildingFile(t, office)
+	r := run("rtt", path)
+	if r.code != cli.OK {
+		t.Fatalf("%+v", r)
+	}
+	f, err := config.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := f.Building.UpPeak(&f.Building.Groups[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	contains(t, r, "group A: up peak, 4 cars of 1275 kg at 2.50 m/s",
+		"floors above G", "12, 960 people", "13.6 of 17 rated",
+		"round trip time", "RTT", number(want.RTT, 1)+" s",
+		"interval", number(want.Interval, 1)+" s",
+		number(want.Handling, 1)+" persons in 5 minutes")
+}
+
+// number writes a figure as the command line does.
+func number(v float64, decimals int) string { return units.Number(v, decimals) }
+
+func TestRTTOverridesTheCarsAndLoading(t *testing.T) {
+	path := buildingFile(t, office)
+	var base, more struct {
+		Groups []struct {
+			Cars       int
+			Passengers float64
+			RTT        float64 `json:"rtt_s"`
+			Interval   float64 `json:"interval_s"`
+			Handling   float64 `json:"handling_5min"`
+			Percent    float64 `json:"handling_percent"`
+		}
+	}
+	if err := json.Unmarshal([]byte(run("rtt", "--json", path).out), &base); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(run("rtt", "--json", "--cars", "6", "--loading", "0.5", path).out), &more); err != nil {
+		t.Fatal(err)
+	}
+	b, m := base.Groups[0], more.Groups[0]
+	if b.Cars != 4 || m.Cars != 6 || m.Passengers != 8.5 {
+		t.Fatalf("%+v %+v", b, m)
+	}
+	if m.RTT >= b.RTT || m.Interval >= b.Interval {
+		t.Fatalf("fewer passengers and more cars: %+v against %+v", m, b)
+	}
+	if math.Abs(b.Percent-100*b.Handling/960) > 0.01 {
+		t.Fatalf("%+v", b)
+	}
+}
+
+func TestRTTForEachGroupOrOne(t *testing.T) {
+	path := buildingFile(t, tower)
+	r := run("rtt", path)
+	contains(t, r, "group Low: up peak", "group High: up peak", "floors above L", "900 people", "above L")
+	if !strings.Contains(r.out, " ft above L") {
+		t.Fatalf("US file not written in feet:\n%s", r.out)
+	}
+	r = run("rtt", "--group", "high", path)
+	if strings.Contains(r.out, "group Low") || !strings.Contains(r.out, "group High") {
+		t.Fatalf("%+v", r)
+	}
+	if r := run("rtt", "--group", "middle", path); r.code != cli.Usage || !strings.Contains(r.err, `no group "middle"`) {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestRTTUsageMistakes(t *testing.T) {
+	path := buildingFile(t, office)
+	for _, args := range [][]string{
+		{"rtt", "--cars", "-1", path},
+		{"rtt", "--cars", "40", path},
+		{"rtt", "--loading", "1.5", path},
+		{"rtt", "--units", "x", path},
+	} {
+		if r := run(args...); r.code != cli.Usage {
+			t.Fatalf("%v: %+v", args, r)
+		}
+	}
+}
