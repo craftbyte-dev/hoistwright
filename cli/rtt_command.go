@@ -38,6 +38,7 @@ type groupResult struct {
 	population float64
 	rated      int
 	result     rtt.Result
+	times      rtt.Times
 }
 
 // upPeak works out a group's round trip with any overrides from the command line.
@@ -58,7 +59,13 @@ func upPeak(b *building.Building, g *building.Group, cars int, loading float64) 
 	}
 	_, rated, _ := g.Passengers()
 	home, _ := b.HomeOf(g)
-	return groupResult{group: g, home: b.Floors[home].Name, population: z.Population(), rated: rated, result: r}, nil
+	l, _ := g.Lift()
+	tm, err := r.Times(rated, l.Transfer)
+	if err != nil {
+		return groupResult{}, fmt.Errorf("group %s: %w", g.Name, err)
+	}
+	return groupResult{group: g, home: b.Floors[home].Name, population: z.Population(), rated: rated,
+		result: r, times: tm}, nil
 }
 
 func runRTT(e env, args []string) error {
@@ -122,6 +129,9 @@ func rttDoc(gr groupResult) map[string]any {
 		"tf1_s": round(r.FlightOne, 3), "ts_s": round(r.StopTime, 3), "rtt_s": round(r.RTT, 2),
 		"interval_s": round(r.Interval, 2), "handling_5min": round(r.Handling, 1),
 		"handling_percent": round(r.Percent(gr.population), 2),
+		"load_factor":      round(gr.times.LoadFactor, 3), "waiting_s": round(gr.times.Waiting, 1),
+		"travel_s": round(gr.times.Travel, 1), "journey_s": round(gr.times.Journey, 1),
+		"grade": rtt.Grade(r.Interval),
 	}
 }
 
@@ -142,7 +152,16 @@ func writeRTT(e env, sys units.System, gr groupResult) {
 	t.row("interval", "INT", seconds(r.Interval))
 	t.row("handling capacity", "HC", fmt.Sprintf("%s persons in 5 minutes, %s%% of the population",
 		number(r.Handling, 1), number(r.Percent(gr.population), 1)))
+	tm := gr.times
+	t.row("average waiting time", "AWT", fmt.Sprintf("%s at a load factor of %s", seconds(tm.Waiting),
+		number(tm.LoadFactor, 2)))
+	t.row("average travel time", "ATT", seconds(tm.Travel))
+	t.row("average journey time", "AJT", seconds(tm.Journey))
 	t.flush()
+	fmt.Fprintf(e.stdout, "  an interval of %s is %s for offices\n", seconds(r.Interval), rtt.Grade(r.Interval))
+	if tm.Optimistic {
+		fmt.Fprintln(e.stdout, "  the cars fill past 80 percent of their rating, where the waiting time estimate runs low")
+	}
 }
 
 // seconds2 writes a short duration to two decimals.

@@ -46,6 +46,7 @@ type Result struct {
 	Performance float64 // T: tf(1) plus door closing and opening
 	StopTime    float64 // ts: time lost to each stop, T - tv
 	RTT         float64 // round trip time, s
+	Speed       float64 // the car's rated speed, m/s
 	Cars        int
 	Interval    float64 // s between cars leaving the main entrance
 	Handling    float64 // passengers carried in five minutes
@@ -85,6 +86,7 @@ func finish(l Lift, r Result, floorHeight float64, cars int) (Result, error) {
 	}
 	v := l.Drive.Speed
 	r.Cars = cars
+	r.Speed = v
 	r.FloorTime = floorHeight / v
 	r.FlightOne = l.Drive.Time(floorHeight) + l.StartDelay
 	r.Performance = r.FlightOne + l.DoorClose + l.DoorOpen

@@ -29,7 +29,33 @@ func TestRTTShowsItsWorking(t *testing.T) {
 		"floors above G", "12, 960 people", "13.6 of 17 rated",
 		"round trip time", "RTT", number(want.RTT, 1)+" s",
 		"interval", number(want.Interval, 1)+" s",
-		number(want.Handling, 1)+" persons in 5 minutes")
+		number(want.Handling, 1)+" persons in 5 minutes",
+		"average waiting time", "at a load factor of 0.80", "average travel time", "average journey time",
+		"for offices")
+	if strings.Contains(r.out, "past 80 percent") {
+		t.Fatalf("a car at 80 percent flagged:\n%s", r.out)
+	}
+	full := run("rtt", "--loading", "0.95", path)
+	contains(t, full, "at a load factor of 0.95", "the cars fill past 80 percent")
+}
+
+func TestRTTGradesTheInterval(t *testing.T) {
+	var doc struct {
+		Groups []struct {
+			Interval float64 `json:"interval_s"`
+			Grade    string
+			Waiting  float64 `json:"waiting_s"`
+			Journey  float64 `json:"journey_s"`
+		}
+	}
+	if err := json.Unmarshal([]byte(run("rtt", "--json", "--cars", "2", buildingFile(t, office)).out), &doc); err != nil {
+		t.Fatal(err)
+	}
+	g := doc.Groups[0]
+	// two cars give an interval over a minute
+	if g.Interval < 60 || g.Grade != "unsatisfactory" || g.Journey <= g.Waiting {
+		t.Fatalf("%+v", g)
+	}
 }
 
 // number writes a figure as the command line does.
