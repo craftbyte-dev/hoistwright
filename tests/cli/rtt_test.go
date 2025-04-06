@@ -120,3 +120,41 @@ func TestRTTUsageMistakes(t *testing.T) {
 		}
 	}
 }
+
+func TestRTTInTheDownPeak(t *testing.T) {
+	path := buildingFile(t, office)
+	r := run("rtt", "--peak", "down", "--demand", "10", path)
+	if r.code != cli.OK {
+		t.Fatalf("%+v", r)
+	}
+	contains(t, r, "group A: down peak, 4 cars of 1275 kg at 2.50 m/s, 10.0% of 960 people leaving in 5 minutes",
+		"highest call floor", "against 96.0 asked")
+	if strings.Contains(r.out, "cannot carry") {
+		t.Fatalf("a light peak saturated:\n%s", r.out)
+	}
+	heavy := run("rtt", "--peak", "down", "--demand", "45", "--cars", "2", path)
+	contains(t, heavy, "the group cannot carry this demand")
+	var doc struct {
+		Peak   string
+		Groups []struct {
+			Demand    float64 `json:"demand_5min"`
+			Saturated bool
+			Handling  float64 `json:"handling_5min"`
+		}
+	}
+	if err := json.Unmarshal([]byte(run("rtt", "--peak", "down", "--json", path).out), &doc); err != nil {
+		t.Fatal(err)
+	}
+	g := doc.Groups[0]
+	if doc.Peak != "down" || g.Demand != 115.2 || g.Saturated || math.Abs(g.Handling-g.Demand) > 0.03*g.Demand {
+		t.Fatalf("%+v", doc)
+	}
+	for _, args := range [][]string{
+		{"rtt", "--peak", "sideways", path},
+		{"rtt", "--peak", "down", "--demand", "0", path},
+	} {
+		if r := run(args...); r.code != cli.Usage {
+			t.Fatalf("%v: %+v", args, r)
+		}
+	}
+}

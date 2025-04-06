@@ -11,7 +11,7 @@ import (
 func init() {
 	register("rtt", command{
 		summary: "the up peak round trip time, interval and handling capacity of each group",
-		usage:   "hoistwright rtt [--group NAME] [--cars N] [--loading SHARE] [--json] [--units si|us] <building.json>",
+		usage:   "hoistwright rtt [--group NAME] [--cars N] [--loading SHARE] [--peak up|down] [--demand PERCENT] [--json] [--units si|us] <building.json>",
 		run:     runRTT,
 	})
 }
@@ -74,6 +74,8 @@ func runRTT(e env, args []string) error {
 	group := fs.String("group", "", "work out only this group")
 	cars := fs.Int("cars", 0, "try this many cars in the group instead of the file's")
 	loading := fs.Float64("loading", 0, "share of rated persons boarding, instead of 0.8")
+	peak := fs.String("peak", "up", "up for the morning up peak, down for the evening down peak")
+	demand := fs.Float64("demand", 12, "the down peak demand, percent of the population leaving in five minutes")
 	asJSON := fs.Bool("json", false, "write the results as JSON, in SI units")
 	path, err := parse(fs, args)
 	if err != nil {
@@ -88,6 +90,12 @@ func runRTT(e env, args []string) error {
 	if *loading < 0 || *loading > 1 {
 		return usagef("--loading: %v is not a share between 0 and 1", *loading)
 	}
+	if *peak != "up" && *peak != "down" {
+		return usagef("--peak: %q is neither up nor down", *peak)
+	}
+	if !(*demand > 0) || *demand > 100 {
+		return usagef("--demand: %v is not a percentage of the population", *demand)
+	}
 	b, sys, err := load(path, *override)
 	if err != nil {
 		return err
@@ -95,6 +103,9 @@ func runRTT(e env, args []string) error {
 	groups, err := groupsOf(b, *group)
 	if err != nil {
 		return err
+	}
+	if *peak == "down" {
+		return runDownPeak(e, b, sys, groups, *cars, *demand, *asJSON)
 	}
 	var results []groupResult
 	for _, g := range groups {
@@ -166,3 +177,60 @@ func writeRTT(e env, sys units.System, gr groupResult) {
 
 // seconds2 writes a short duration to two decimals.
 func seconds2(v float64) string { return number(v, 2) + " s" }
+
+func runDownPeak(e env, b *building.Building, sys units.System, groups []*building.Group, cars int,
+	demand float64, asJSON bool) error {
+	var docs []map[string]any
+	for i, g := range groups {
+		if cars > 0 {
+			g.Cars = cars
+		}
+		z, err := b.Zone(g)
+		if err != nil {
+			return fmt.Errorf("group %s: %w", g.Name, err)
+		}
+		l, err := g.Lift()
+		if err != nil {
+			return err
+		}
+		_, rated, err := g.Passengers()
+		if err != nil {
+			return err
+		}
+		r, err := rtt.DownPeak(l, z, demand, float64(rated), g.Cars)
+		if err != nil {
+			return fmt.Errorf("group %s: %w", g.Name, err)
+		}
+		home, _ := b.HomeOf(g)
+		if asJSON {
+			doc := rttDoc(groupResult{group: g, population: z.Population(), rated: rated, result: r.Result})
+			doc["demand_5min"] = round(r.Demand, 1)
+			doc["saturated"] = r.Saturated
+			docs = append(docs, doc)
+			continue
+		}
+		if i > 0 {
+			fmt.Fprintln(e.stdout)
+		}
+		fmt.Fprintf(e.stdout, "group %s: down peak, %d cars of %s at %s, %s%% of %s people leaving in 5 minutes\n",
+			g.Name, r.Cars, sys.Write(g.Car.Load, units.Mass), sys.Write(g.Drive.Speed, units.Speed),
+			number(demand, 1), number(z.Population(), 0))
+		t := newTable(e.stdout, "term", "", "value")
+		t.row("passengers a trip", "P", fmt.Sprintf("%s of %d rated", number(r.Passengers, 1), rated))
+		t.row("probable stops", "S", number(r.Stops, 2))
+		t.row("highest call floor", "H", fmt.Sprintf("%s, %s above %s", number(r.Reversal, 2),
+			sys.Write(r.Height, units.Length), b.Floors[home].Name))
+		t.row("round trip time", "RTT", seconds(r.RTT))
+		t.row("interval", "INT", seconds(r.Interval))
+		t.row("handling capacity", "HC", fmt.Sprintf("%s persons in 5 minutes against %s asked",
+			number(r.Handling, 1), number(r.Demand, 1)))
+		t.flush()
+		if r.Saturated {
+			fmt.Fprintln(e.stdout, "  the cars leave full and the queues grow: the group cannot carry this demand")
+		}
+	}
+	if asJSON {
+		return writeJSON(e, map[string]any{"name": b.Name, "peak": "down", "groups": docs})
+	}
+	return nil
+}
