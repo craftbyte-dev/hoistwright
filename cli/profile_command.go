@@ -6,14 +6,15 @@ import (
 
 	"github.com/craftbyte-dev/hoistwright/config"
 	"github.com/craftbyte-dev/hoistwright/motion"
+	"github.com/craftbyte-dev/hoistwright/svg"
 	"github.com/craftbyte-dev/hoistwright/units"
 )
 
 func init() {
 	register("profile", command{
 		summary: "the speed and acceleration of a car through one run",
-		usage: "hoistwright profile --distance D --speed V [--accel A] [--jerk J] [--step S] [--json]\n" +
-			"       hoistwright profile --from FLOOR --to FLOOR [--group NAME] [--step S] [--json] <building.json>",
+		usage: "hoistwright profile --distance D --speed V [--accel A] [--jerk J] [--step S] [--svg FILE] [--json]\n" +
+			"       hoistwright profile --from FLOOR --to FLOOR [--group NAME] [--step S] [--svg FILE] [--json] <building.json>",
 		run: runProfile,
 	})
 }
@@ -95,9 +96,9 @@ func profileGiven(fs *profileFlags) (profileRun, error) {
 }
 
 type profileFlags struct {
-	units, distance, speed, accel, jerk, group, from, to *string
-	step                                                 *float64
-	asJSON                                               *bool
+	units, distance, speed, accel, jerk, group, from, to, svg *string
+	step                                                      *float64
+	asJSON                                                    *bool
 }
 
 func runProfile(e env, args []string) error {
@@ -112,6 +113,7 @@ func runProfile(e env, args []string) error {
 		from:     set.String("from", "", "the floor the run starts at"),
 		to:       set.String("to", "", "the floor the run ends at"),
 		step:     set.Float64("step", 0.5, "seconds between the rows of the profile"),
+		svg:      set.String("svg", "", "also draw the speed and acceleration into this SVG file"),
 		asJSON:   set.Bool("json", false, "write the profile as JSON, in SI units"),
 	}
 	files, err := manyFiles(set, args)
@@ -130,6 +132,14 @@ func runProfile(e env, args []string) error {
 		return err
 	}
 	samples := p.Samples(*fs.step)
+	if *fs.svg != "" {
+		sys := r.sys
+		chart := svg.Profile(p, r.title, sys.Speed, units.In(1, units.Speed, sys.Speed), sys.Acceleration,
+			units.In(1, units.Acceleration, sys.Acceleration))
+		if err := writeFile(*fs.svg, chart); err != nil {
+			return err
+		}
+	}
 	if *fs.asJSON {
 		rows := make([]map[string]float64, len(samples))
 		for i, s := range samples {

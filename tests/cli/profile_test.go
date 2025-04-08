@@ -3,6 +3,8 @@ package cli_test
 import (
 	"encoding/json"
 	"math"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -80,5 +82,32 @@ func TestProfileMistakes(t *testing.T) {
 		if r.code != cli.Usage || !strings.Contains(r.err, c.want) {
 			t.Fatalf("%v: %+v, want %q", c.args, r, c.want)
 		}
+	}
+}
+
+func TestProfileDrawsAnSVG(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "run.svg")
+	r := run("profile", "--from", "G", "--to", "12", "--svg", out, buildingFile(t, office))
+	if r.code != cli.OK {
+		t.Fatalf("%+v", r)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"<svg", "group A from G to 12", "speed, m/s", "</svg>"} {
+		if !strings.Contains(string(data), want) {
+			t.Fatalf("drawing lacks %q", want)
+		}
+	}
+	us := filepath.Join(t.TempDir(), "us.svg")
+	run("profile", "--distance", "100 ft", "--speed", "500 fpm", "--units", "us", "--svg", us)
+	data, _ = os.ReadFile(us)
+	if !strings.Contains(string(data), "speed, fpm") || !strings.Contains(string(data), "acceleration, ft/s2") {
+		t.Fatal("US drawing not labelled in US units")
+	}
+	bad := run("profile", "--distance", "10 m", "--speed", "1 m/s", "--svg", filepath.Join(t.TempDir(), "no", "such", "dir.svg"))
+	if bad.code != cli.Failed || !strings.Contains(bad.err, "could not write") {
+		t.Fatalf("%+v", bad)
 	}
 }
