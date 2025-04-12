@@ -20,6 +20,8 @@ type Config struct {
 	Car    Car
 	Cars   int
 	Home   int // floor index the cars start at
+	// Control is how calls are given to cars.
+	Control Control
 	// Drain is how long after the last arrival the simulation runs on to deliver those
 	// still travelling, s. Zero allows half an hour.
 	Drain float64
@@ -67,6 +69,8 @@ type carState struct {
 	phase    phase
 	until    float64 // when the current phase ends
 	target   int     // the floor a moving car is bound for
+	origin   int     // the floor it left
+	departed float64 // when it left, before the start delay
 	opened   float64 // when the doors last began to open
 	load     []*Passenger
 	carCalls []bool
@@ -132,34 +136,50 @@ func (e *engine) arrive(p *Passenger) {
 func (e *engine) assign(floor, dir int) {
 	best, bestCost := 0, math.Inf(1)
 	for _, c := range e.cars {
-		if cost := e.cost(c, floor); cost < bestCost {
+		if cost := e.cost(c, floor, dir); cost < bestCost {
 			best, bestCost = c.id, cost
 		}
 	}
 	e.calls(dir)[floor] = best
-	if c := e.cars[best]; c.phase == idle {
+	c := e.cars[best]
+	if c.phase == idle {
 		c.until = e.now
 	}
+	if at, ok := e.stopShort(c, floor, dir); ok {
+		c.stats.Distance -= math.Abs(e.level(c.target) - e.level(floor))
+		c.target, c.until = floor, at
+	}
 }
 
-// cost is how bad a car is for a call: the run from where it is or is going, and a
-// penalty for each passenger it already has.
-func (e *engine) cost(c *carState, floor int) float64 {
-	from := c.floor
-	if c.phase == moving {
-		from = c.target
+// stopShort says whether a moving car can still stop at a floor before its target, going
+// its way, and when it would arrive. A run from rest to the nearer floor follows the same
+// path as the run under way until the moment the two part: the end of the first jerk if
+// the shorter run peaks at a lower acceleration, the end of the held acceleration if it
+// peaks at a lower speed, else the end of its cruise. Up to then the car can take the
+// shorter run instead.
+func (e *engine) stopShort(c *carState, floor, dir int) (float64, bool) {
+	if c.phase != moving || dir != c.dir || (floor-c.origin)*dir <= 0 || (c.target-floor)*dir <= 0 {
+		return 0, false
 	}
-	cost := math.Abs(e.level(from)-e.level(floor)) / c.speed(e)
-	if c.phase != idle {
-		cost += 10 * float64(len(c.load)+1)
+	d := e.cfg.Car.Drive
+	short, err := d.Run(e.level(floor) - e.level(c.origin))
+	if err != nil {
+		return 0, false
 	}
-	if len(c.load) >= e.cfg.Car.Capacity {
-		cost += 1e6
+	long, _ := d.Run(e.level(c.target) - e.level(c.origin))
+	parts := short.Jerk + short.Hold + short.Jerk + short.Cruise
+	switch {
+	case short.PeakAcc < long.PeakAcc-1e-12:
+		parts = short.Jerk
+	case short.Peak < long.Peak-1e-12:
+		parts = short.Jerk + short.Hold
 	}
-	return cost
+	start := c.departed + e.cfg.Car.StartDelay
+	if e.now > start+parts {
+		return 0, false
+	}
+	return start + short.Total, true
 }
-
-func (c *carState) speed(e *engine) float64 { return e.cfg.Car.Drive.Speed }
 
 // wanted says whether a car has reason to go to floor f heading in dir.
 func (e *engine) wanted(c *carState, f, dir int) bool {
@@ -222,6 +242,7 @@ func (e *engine) decide(c *carState) {
 	}
 	c.dir = dir
 	c.target = e.nextStop(c, dir)
+	c.origin, c.departed = c.floor, e.now
 	dist := e.level(c.target) - e.level(c.floor)
 	c.phase = moving
 	c.until = e.now + e.cfg.Car.StartDelay + e.cfg.Car.Drive.Time(dist)
