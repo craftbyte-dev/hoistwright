@@ -1,0 +1,127 @@
+package cli_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/craftbyte-dev/hoistwright/cli"
+)
+
+type simDoc struct {
+	Group      string
+	Template   string
+	Seed       int64
+	Cars       int
+	Control    string
+	From       float64 `json:"from_s"`
+	To         float64 `json:"to_s"`
+	Passengers int
+	Delivered  int
+	Unserved   int
+	Waiting    struct {
+		Mean float64 `json:"mean_s"`
+		P90  float64 `json:"p90_s"`
+	}
+	Journey struct {
+		Mean float64 `json:"mean_s"`
+	}
+	Over60 float64 `json:"over_60s"`
+	Bins   []struct {
+		Start    float64 `json:"start_s"`
+		Arrivals int
+	}
+}
+
+func simulateJSON(t *testing.T, args ...string) simDoc {
+	t.Helper()
+	r := run(append([]string{"simulate", "--json"}, args...)...)
+	if r.code != cli.OK {
+		t.Fatalf("%+v", r)
+	}
+	var doc simDoc
+	if err := json.Unmarshal([]byte(r.out), &doc); err != nil {
+		t.Fatalf("%v\n%s", err, r.out)
+	}
+	return doc
+}
+
+func TestSimulateAnUpPeak(t *testing.T) {
+	r := run("simulate", buildingFile(t, office))
+	if r.code != cli.OK {
+		t.Fatalf("%+v", r)
+	}
+	contains(t, r, "group A: the uppeak template with 4 cars under eta control, seed 1",
+		"arriving from 05:00 to 60:00, all delivered", "waiting", "in the car", "journey",
+		"half within", "90% within", "waited over 30 s", "the cars made", " m\n")
+}
+
+func TestSimulateRepeatsWithASeed(t *testing.T) {
+	path := buildingFile(t, office)
+	a := simulateJSON(t, "--template", "lunch", "--seed", "7", path)
+	b := simulateJSON(t, "--template", "lunch", "--seed", "7", path)
+	c := simulateJSON(t, "--template", "lunch", "--seed", "8", path)
+	if a.Waiting.Mean != b.Waiting.Mean || a.Passengers != b.Passengers {
+		t.Fatalf("%+v against %+v", a, b)
+	}
+	if a.Passengers == c.Passengers && a.Waiting.Mean == c.Waiting.Mean {
+		t.Fatal("another seed gave the same run")
+	}
+	if a.Template != "lunch" || a.Seed != 7 || a.Control != "eta" || a.From != 300 || a.To != 3600 {
+		t.Fatalf("%+v", a)
+	}
+	if a.Delivered+a.Unserved != a.Passengers || len(a.Bins) != 11 {
+		t.Fatalf("%+v", a)
+	}
+}
+
+func TestSimulateWithFewerCarsWaitsLonger(t *testing.T) {
+	path := buildingFile(t, office)
+	four := simulateJSON(t, "--template", "morning", path)
+	two := simulateJSON(t, "--template", "morning", "--cars", "2", path)
+	if two.Cars != 2 || two.Waiting.Mean <= four.Waiting.Mean || two.Over60 <= four.Over60 {
+		t.Fatalf("two cars %+v against four %+v", two, four)
+	}
+	near := simulateJSON(t, "--template", "morning", "--control", "nearest", path)
+	if near.Control != "nearest" {
+		t.Fatalf("%+v", near)
+	}
+}
+
+func TestSimulateBinsAndWarmup(t *testing.T) {
+	path := buildingFile(t, office)
+	r := run("simulate", "--bins", "--warmup", "0", path)
+	contains(t, r, "arriving from 00:00 to 60:00", "from", "arrivals", "mean wait", "90% wait", "55:00")
+	doc := simulateJSON(t, "--warmup", "10", path)
+	if doc.From != 600 || doc.Bins[0].Start != 600 {
+		t.Fatalf("%+v", doc)
+	}
+}
+
+func TestSimulateTheHighRiseGroup(t *testing.T) {
+	doc := simulateJSON(t, "--group", "High", "--template", "evening", buildingFile(t, tower))
+	if doc.Group != "High" || doc.Delivered == 0 {
+		t.Fatalf("%+v", doc)
+	}
+}
+
+func TestSimulateMistakes(t *testing.T) {
+	path := buildingFile(t, office)
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"simulate", "--template", "weekend", path}, "--template: no traffic template"},
+		{[]string{"simulate", "--control", "fuzzy", path}, "--control: no group control"},
+		{[]string{"simulate", "--cars", "17", path}, "--cars: 17"},
+		{[]string{"simulate", "--warmup", "-1", path}, "--warmup: -1"},
+		{[]string{"simulate", "--warmup", "60", path}, "leaves nothing"},
+		{[]string{"simulate", buildingFile(t, tower)}, "pick one with --group"},
+	}
+	for _, c := range cases {
+		r := run(c.args...)
+		if r.code != cli.Usage || !strings.Contains(r.err, c.want) {
+			t.Fatalf("%v: %+v, want %q", c.args, r, c.want)
+		}
+	}
+}
