@@ -11,7 +11,7 @@ import (
 func init() {
 	register("simulate", command{
 		summary: "simulate a group through a traffic template, passenger by passenger",
-		usage: "hoistwright simulate [--group NAME] [--template NAME] [--seed N] [--cars N] [--control eta|nearest]\n" +
+		usage: "hoistwright simulate [--group NAME] [--template NAME] [--seed N] [--cars N] [--control eta|nearest|destination]\n" +
 			"       [--warmup MINUTES] [--bins] [--json] <building.json>",
 		run: runSimulate,
 	})
@@ -91,7 +91,7 @@ func runSimulate(e env, args []string) error {
 	template := fs.String("template", "uppeak", "the traffic template: uppeak, morning, lunch, evening or interfloor")
 	seed := fs.Int64("seed", 1, "the seed for the random arrivals; the same seed repeats a run")
 	cars := fs.Int("cars", 0, "try this many cars instead of the file's")
-	control := fs.String("control", "eta", "the group control: eta or nearest")
+	control := fs.String("control", "eta", "the group control: eta, nearest or destination")
 	warmup := fs.Float64("warmup", 5, "minutes at the start left out of the figures while the cars spread out")
 	bins := fs.Bool("bins", false, "also show each five minutes")
 	asJSON := fs.Bool("json", false, "write the summary as JSON")
@@ -168,7 +168,7 @@ func writeSummary(e env, sys units.System, g *building.Group, cfg sim.Config, tp
 		delivered = fmt.Sprintf("%d still waiting or riding at the end", s.Unserved)
 	}
 	fmt.Fprintf(e.stdout, "  %d passengers arriving from %s to %s, %s\n", s.Passengers, clock(s.From), clock(s.To), delivered)
-	t := newTable(e.stdout, "", "")
+	t := newRows(e.stdout)
 	t.row("waiting", distLine(s.Waiting))
 	t.row("in the car", distLine(s.Transit))
 	t.row("journey", distLine(s.Journey))

@@ -150,6 +150,10 @@ func TestTemplatesAndTheirChecks(t *testing.T) {
 	}
 	morning, _ := sim.TemplateNamed("morning")
 	near(t, morning.Duration(), 3600, 0)
+	morning.Periods[0].Rate = 99
+	if again, _ := sim.TemplateNamed("morning"); again.Periods[0].Rate == 99 {
+		t.Fatal("changing a template changed the table")
+	}
 	if _, err := sim.TemplateNamed("weekend"); err == nil || !strings.Contains(err.Error(), "uppeak, morning") {
 		t.Fatalf("got %v", err)
 	}

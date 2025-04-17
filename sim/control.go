@@ -17,9 +17,12 @@ const (
 	// Nearest gives each call to the car nearest to it, with a penalty for busy cars: the
 	// way the simplest relay controllers worked.
 	Nearest
+	// Destination has each passenger key in their floor at the landing and gives them a
+	// car at once, grouping people bound for the same floors into the same car.
+	Destination
 )
 
-var controlNames = map[Control]string{ETA: "eta", Nearest: "nearest"}
+var controlNames = map[Control]string{ETA: "eta", Nearest: "nearest", Destination: "destination"}
 
 func (c Control) String() string { return controlNames[c] }
 
@@ -30,7 +33,7 @@ func ControlNamed(name string) (Control, error) {
 			return c, nil
 		}
 	}
-	return 0, fmt.Errorf("no group control %q (eta, nearest)", name)
+	return 0, fmt.Errorf("no group control %q (eta, nearest, destination)", name)
 }
 
 // cost is how bad a car is for a call at floor heading dir under the group's control.
@@ -50,8 +53,17 @@ func (e *engine) cost(c *carState, floor, dir int) float64 {
 		}
 		return cost + full
 	}
-	return e.eta(c, floor, dir) + full
+	cost := e.eta(c, floor, dir) + full
+	// a new stop holds up everyone already riding
+	if !e.stopsAt(c, floor) && !e.hasCall(c, floor, dir) {
+		cost += RiderWeight * float64(len(c.load)) * e.stopTime()
+	}
+	return cost
 }
+
+// RiderWeight is how much a second of delay to someone already riding counts against a
+// second of waiting for the one calling, when the ETA control weighs adding a stop.
+const RiderWeight = 0.5
 
 // stopTime is what each stop is reckoned to cost a car when estimating: the doors, and a
 // couple of people in or out.
@@ -73,6 +85,11 @@ func (e *engine) eta(c *carState, floor, dir int) float64 {
 	if at, ok := e.stopShort(c, floor, dir); ok {
 		return at
 	}
+	// a car with its doors open here, going this way, takes them as they step in
+	if c.floor == floor && (c.phase == opening || c.phase == transfer) && (c.dir == dir || c.dir == 0) &&
+		len(c.load) < e.cfg.Car.Capacity {
+		return e.now
+	}
 	pos, t, d := c.floor, e.now, c.dir
 	switch c.phase {
 	case moving:
@@ -84,7 +101,7 @@ func (e *engine) eta(c *carState, floor, dir int) float64 {
 	}
 	var targets []int
 	for f := range e.cfg.Floors {
-		if c.carCalls[f] || e.upCall[f] == c.id || e.downCal[f] == c.id {
+		if c.carCalls[f] || e.hasCall(c, f, 1) || e.hasCall(c, f, -1) {
 			targets = append(targets, f)
 		}
 	}
@@ -137,4 +154,58 @@ func sign(x int) int {
 		return -1
 	}
 	return 0
+}
+
+// stopsAt says whether a car will stop at a floor anyway: someone in it or given to it is
+// bound there, or it is collecting someone there.
+func (e *engine) stopsAt(c *carState, f int) bool {
+	return c.carCalls[f] || c.dests[f] > 0 || c.pickups[0][f] > 0 || c.pickups[1][f] > 0
+}
+
+// destinationCost is how bad a car is for a passenger under destination control: when it
+// could collect them, and the delay to everyone already in or given to it for each stop
+// the passenger adds.
+func (e *engine) destinationCost(c *carState, p *Passenger) float64 {
+	riders := len(c.load) + c.assigned
+	cost := e.eta(c, p.From, direction(p))
+	added := 0
+	for _, f := range []int{p.From, p.To} {
+		if !e.stopsAt(c, f) {
+			added++
+		}
+	}
+	cost += float64(added*riders) * e.stopTime()
+	if riders >= e.cfg.Car.Capacity {
+		cost += 1e6
+	}
+	return cost
+}
+
+// assignPassenger gives a passenger a car under destination control.
+func (e *engine) assignPassenger(p *Passenger) {
+	best, bestCost := e.cars[0], math.Inf(1)
+	for _, c := range e.cars {
+		if cost := e.destinationCost(c, p); cost < bestCost {
+			best, bestCost = c, cost
+		}
+	}
+	dir := direction(p)
+	p.Car = best.id
+	best.pickups[side(dir)][p.From]++
+	best.dests[p.To]++
+	best.assigned++
+	e.wake(best, p.From, dir)
+}
+
+// reassignLeft gives another car to those a full car had to leave on the landing.
+func (e *engine) reassignLeft(c *carState) {
+	for _, p := range e.waiting[c.floor] {
+		if p.Car != c.id {
+			continue
+		}
+		c.pickups[side(direction(p))][p.From]--
+		c.dests[p.To]--
+		c.assigned--
+		e.assignPassenger(p)
+	}
 }

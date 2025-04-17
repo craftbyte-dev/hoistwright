@@ -95,6 +95,8 @@ func TemplateNamed(name string) (Template, error) {
 	names := make([]string, len(Templates))
 	for i, t := range Templates {
 		if strings.EqualFold(t.Name, strings.TrimSpace(name)) {
+			// a copy, so a caller changing a period leaves the table alone
+			t.Periods = append([]Period(nil), t.Periods...)
 			return t, nil
 		}
 		names[i] = t.Name

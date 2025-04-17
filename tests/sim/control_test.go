@@ -15,7 +15,8 @@ func meanWait(r sim.Result) float64 {
 }
 
 func TestControlNames(t *testing.T) {
-	for name, want := range map[string]sim.Control{"eta": sim.ETA, " ETA ": sim.ETA, "nearest": sim.Nearest} {
+	for name, want := range map[string]sim.Control{"eta": sim.ETA, " ETA ": sim.ETA, "nearest": sim.Nearest,
+		"destination": sim.Destination} {
 		got, err := sim.ControlNamed(name)
 		if err != nil || got != want {
 			t.Fatalf("%q: %v %v", name, got, err)
@@ -24,7 +25,7 @@ func TestControlNames(t *testing.T) {
 	if _, err := sim.ControlNamed("fuzzy"); err == nil {
 		t.Fatal("fuzzy control read")
 	}
-	if sim.ETA.String() != "eta" || sim.Nearest.String() != "nearest" {
+	if sim.ETA.String() != "eta" || sim.Nearest.String() != "nearest" || sim.Destination.String() != "destination" {
 		t.Fatal("control names")
 	}
 }
@@ -102,26 +103,101 @@ func TestStoppingShortKeepsTheDistanceHonest(t *testing.T) {
 	}
 }
 
-func TestETAWaitsNoLongerThanNearest(t *testing.T) {
-	for _, tpl := range []string{"lunch", "morning", "evening"} {
-		eta := group(4)
-		near := group(4)
-		near.Control = sim.Nearest
-		a := meanWait(simulate(t, eta, tpl, 9))
-		b := meanWait(simulate(t, near, tpl, 9))
-		if a > b*1.05 {
-			t.Fatalf("%s: eta waits %.1f s against %.1f s for nearest", tpl, a, b)
+func TestETAWaitsLessThanNearestAwayFromTheUpPeak(t *testing.T) {
+	for _, tpl := range []string{"lunch", "evening", "interfloor"} {
+		a, b := 0.0, 0.0
+		for seed := int64(1); seed <= 3; seed++ {
+			eta := group(4)
+			near := group(4)
+			near.Control = sim.Nearest
+			a += meanWait(simulate(t, eta, tpl, seed))
+			b += meanWait(simulate(t, near, tpl, seed))
+		}
+		if a >= b {
+			t.Fatalf("%s: eta waits %.1f s against %.1f s for nearest", tpl, a/3, b/3)
 		}
 	}
 }
 
+func TestDestinationControlCarriesAHeavyUpPeak(t *testing.T) {
+	tpl, _ := sim.TemplateNamed("uppeak")
+	tpl.Periods[0].Rate = 15 // past what four cars carry by collective control
+	floors := office()
+	ps, _ := sim.Generate(floors, tpl, 1)
+	eta := group(4)
+	dest := group(4)
+	dest.Control = sim.Destination
+	a, err := sim.Run(eta, ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := sim.Run(dest, ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// grouping people by floor cuts the stops on each trip and the trips come round sooner
+	if meanWait(b) > meanWait(a)/2 {
+		t.Fatalf("destination control waits %.1f s against %.1f s", meanWait(b), meanWait(a))
+	}
+	if b.Summarise(0, 0).Transit.Mean >= a.Summarise(0, 0).Transit.Mean {
+		t.Fatal("destination control did not shorten the ride")
+	}
+}
+
+func TestDestinationControlGroupsPeopleBoundForOneFloor(t *testing.T) {
+	cfg := group(3)
+	cfg.Control = sim.Destination
+	var ps []sim.Passenger
+	for i := 0; i < 9; i++ {
+		ps = append(ps, sim.Passenger{ID: i, Arrive: float64(i) * 0.4, From: 0, To: 4 + 4*(i%3)})
+	}
+	r, err := sim.Run(cfg, ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cars := map[int]map[int]bool{}
+	for _, p := range r.Passengers {
+		if cars[p.To] == nil {
+			cars[p.To] = map[int]bool{}
+		}
+		cars[p.To][p.Car] = true
+	}
+	for floor, set := range cars {
+		if len(set) != 1 {
+			t.Fatalf("people for floor %d went in %d cars: %+v", floor, len(set), r.Passengers)
+		}
+	}
+	if r.Delivered() != 9 {
+		t.Fatal("not everyone delivered")
+	}
+}
+
+func TestDestinationControlRefillsAFullCar(t *testing.T) {
+	cfg := group(2)
+	cfg.Control = sim.Destination
+	cfg.Car.Capacity = 2
+	var ps []sim.Passenger
+	for i := 0; i < 7; i++ {
+		ps = append(ps, sim.Passenger{ID: i, Arrive: 0.1 * float64(i), From: 0, To: 6})
+	}
+	r, err := sim.Run(cfg, ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Delivered() != 7 {
+		t.Fatalf("%d delivered", r.Delivered())
+	}
+}
+
 func TestBothControlsDeliverEveryone(t *testing.T) {
-	for _, c := range []sim.Control{sim.ETA, sim.Nearest} {
-		cfg := group(3)
-		cfg.Control = c
-		r := simulate(t, cfg, "interfloor", 4)
-		if r.Delivered() != len(r.Passengers) {
-			t.Fatalf("%v: %d of %d", c, r.Delivered(), len(r.Passengers))
+	for _, c := range []sim.Control{sim.ETA, sim.Nearest, sim.Destination} {
+		for _, tpl := range []string{"interfloor", "lunch", "evening"} {
+			cfg := group(3)
+			cfg.Control = c
+			r := simulate(t, cfg, tpl, 4)
+			if r.Delivered() != len(r.Passengers) {
+				t.Fatalf("%v %s: %d of %d", c, tpl, r.Delivered(), len(r.Passengers))
+			}
 		}
 	}
 }

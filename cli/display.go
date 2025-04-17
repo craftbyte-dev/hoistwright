@@ -84,6 +84,11 @@ func newTable(out io.Writer, header ...string) *table {
 	return t
 }
 
+// newRows lines up rows of cells with no header.
+func newRows(out io.Writer) *table {
+	return &table{w: tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)}
+}
+
 func (t *table) row(cells ...string) {
 	fmt.Fprintln(t.w, "  "+strings.Join(cells, "\t"))
 }

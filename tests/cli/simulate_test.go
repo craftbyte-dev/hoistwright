@@ -86,6 +86,14 @@ func TestSimulateWithFewerCarsWaitsLonger(t *testing.T) {
 	if near.Control != "nearest" {
 		t.Fatalf("%+v", near)
 	}
+	dest := simulateJSON(t, "--control", "destination", path)
+	if dest.Control != "destination" || dest.Unserved != 0 {
+		t.Fatalf("%+v", dest)
+	}
+	r := run("simulate", path)
+	if strings.Contains(r.out, "\n  \n") || strings.HasPrefix(strings.Split(r.out, "\n")[2], "   ") {
+		t.Fatalf("an empty header row:\n%s", r.out)
+	}
 }
 
 func TestSimulateBinsAndWarmup(t *testing.T) {

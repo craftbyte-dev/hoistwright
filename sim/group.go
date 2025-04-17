@@ -74,6 +74,11 @@ type carState struct {
 	opened   float64 // when the doors last began to open
 	load     []*Passenger
 	carCalls []bool
+	// under destination control: passengers given to the car and still on the landing,
+	// by floor and direction (0 up, 1 down), and everyone given to it by destination
+	pickups  [2][]int
+	dests    []int
+	assigned int
 	stats    CarStats
 }
 
@@ -101,7 +106,9 @@ func newEngine(cfg Config) *engine {
 		e.upCall[i], e.downCal[i] = -1, -1
 	}
 	for i := 0; i < cfg.Cars; i++ {
-		e.cars = append(e.cars, &carState{id: i, floor: cfg.Home, until: math.Inf(1), carCalls: make([]bool, n)})
+		c := &carState{id: i, floor: cfg.Home, until: math.Inf(1), carCalls: make([]bool, n), dests: make([]int, n)}
+		c.pickups = [2][]int{make([]int, n), make([]int, n)}
+		e.cars = append(e.cars, c)
 	}
 	return e
 }
@@ -123,9 +130,42 @@ func direction(p *Passenger) int {
 	return -1
 }
 
+// side is the index of a direction in a car's pickups.
+func side(dir int) int {
+	if dir > 0 {
+		return 0
+	}
+	return 1
+}
+
+// hasCall says whether a car is answering a call at floor f heading in dir.
+func (e *engine) hasCall(c *carState, f, dir int) bool {
+	if e.cfg.Control == Destination {
+		return c.pickups[side(dir)][f] > 0
+	}
+	return e.calls(dir)[f] == c.id
+}
+
+// waitingFor lists those on a landing a car may take heading in dir: everyone going
+// that way under collective control, only those given to the car under destination
+// control.
+func (e *engine) waitingFor(c *carState, f, dir int) []*Passenger {
+	var out []*Passenger
+	for _, p := range e.waiting[f] {
+		if direction(p) == dir && (e.cfg.Control != Destination || p.Car == c.id) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
 // arrive puts a passenger on the landing and makes sure a car is coming.
 func (e *engine) arrive(p *Passenger) {
 	e.waiting[p.From] = append(e.waiting[p.From], p)
+	if e.cfg.Control == Destination {
+		e.assignPassenger(p)
+		return
+	}
 	dir := direction(p)
 	if e.calls(dir)[p.From] < 0 {
 		e.assign(p.From, dir)
@@ -141,7 +181,11 @@ func (e *engine) assign(floor, dir int) {
 		}
 	}
 	e.calls(dir)[floor] = best
-	c := e.cars[best]
+	e.wake(e.cars[best], floor, dir)
+}
+
+// wake starts an idle car on a new call, or shortens a moving car's run to take it.
+func (e *engine) wake(c *carState, floor, dir int) {
 	if c.phase == idle {
 		c.until = e.now
 	}
@@ -183,13 +227,13 @@ func (e *engine) stopShort(c *carState, floor, dir int) (float64, bool) {
 
 // wanted says whether a car has reason to go to floor f heading in dir.
 func (e *engine) wanted(c *carState, f, dir int) bool {
-	return c.carCalls[f] || e.calls(dir)[f] == c.id
+	return c.carCalls[f] || e.hasCall(c, f, dir)
 }
 
 // anyBeyond says whether a car has any call or passenger to serve past its floor in dir.
 func (e *engine) anyBeyond(c *carState, dir int) bool {
 	for f := c.floor + dir; f >= 0 && f < len(e.cfg.Floors); f += dir {
-		if c.carCalls[f] || e.upCall[f] == c.id || e.downCal[f] == c.id {
+		if c.carCalls[f] || e.hasCall(c, f, 1) || e.hasCall(c, f, -1) {
 			return true
 		}
 	}
@@ -204,7 +248,7 @@ func (e *engine) nextStop(c *carState, dir int) int {
 		if e.wanted(c, f, dir) {
 			return f
 		}
-		if e.calls(-dir)[f] == c.id {
+		if e.hasCall(c, f, -dir) {
 			far = f
 		}
 	}
@@ -215,7 +259,7 @@ func (e *engine) nextStop(c *carState, dir int) int {
 func (e *engine) decide(c *carState) {
 	full := len(c.load) >= e.cfg.Car.Capacity
 	for _, d := range []int{c.dir, 1, -1} {
-		if !full && d != 0 && e.calls(d)[c.floor] == c.id && len(e.waitingDir(c.floor, d)) > 0 {
+		if !full && d != 0 && e.hasCall(c, c.floor, d) && len(e.waitingFor(c, c.floor, d)) > 0 {
 			c.dir = d
 			e.open(c)
 			return
@@ -223,7 +267,7 @@ func (e *engine) decide(c *carState) {
 	}
 	// a call answered at this floor while the doors were shut needs no stop
 	for _, d := range []int{1, -1} {
-		if e.calls(d)[c.floor] == c.id && (!full || len(e.waitingDir(c.floor, d)) == 0) {
+		if e.cfg.Control != Destination && e.calls(d)[c.floor] == c.id && (!full || len(e.waitingDir(c.floor, d)) == 0) {
 			e.calls(d)[c.floor] = -1
 		}
 	}
@@ -277,6 +321,7 @@ func (e *engine) exchange(c *carState) int {
 		if p.To == c.floor {
 			moved++
 			p.Alight = e.now + float64(moved)*tp
+			c.dests[p.To]--
 		} else {
 			kept = append(kept, p)
 		}
@@ -284,7 +329,7 @@ func (e *engine) exchange(c *carState) int {
 	c.load = kept
 	c.carCalls[c.floor] = false
 	// carry on the way it was going if it has reason to, else turn for whoever waits
-	up, down := len(e.waitingDir(c.floor, 1)) > 0, len(e.waitingDir(c.floor, -1)) > 0
+	up, down := len(e.waitingFor(c, c.floor, 1)) > 0, len(e.waitingFor(c, c.floor, -1)) > 0
 	switch {
 	case c.dir > 0 && (up || e.anyBeyond(c, 1)):
 		c.dir = 1
@@ -300,12 +345,20 @@ func (e *engine) exchange(c *carState) int {
 	if c.dir == 0 {
 		return moved
 	}
+	dc := e.cfg.Control == Destination
 	var left []*Passenger
 	for _, p := range e.waiting[c.floor] {
-		if direction(p) == c.dir && len(c.load) < e.cfg.Car.Capacity {
+		mine := !dc || p.Car == c.id
+		if mine && direction(p) == c.dir && len(c.load) < e.cfg.Car.Capacity {
 			moved++
 			p.Board = math.Max(c.opened, p.Arrive)
-			p.Car = c.id
+			if dc {
+				c.pickups[side(c.dir)][c.floor]--
+				c.assigned--
+			} else {
+				p.Car = c.id
+				c.dests[p.To]++
+			}
 			c.load = append(c.load, p)
 			c.carCalls[p.To] = true
 			c.stats.Carried++
@@ -316,7 +369,9 @@ func (e *engine) exchange(c *carState) int {
 	e.waiting[c.floor] = left
 	// the call is answered, or those left for want of room will call again as the doors
 	// close
-	e.calls(c.dir)[c.floor] = -1
+	if !dc {
+		e.calls(c.dir)[c.floor] = -1
+	}
 	return moved
 }
 
@@ -338,9 +393,13 @@ func (e *engine) step(c *carState) {
 		c.until = e.now + e.cfg.Car.DoorClose
 	case closing:
 		// anyone left behind for want of room calls another car
-		for _, d := range []int{1, -1} {
-			if len(e.waitingDir(c.floor, d)) > 0 && e.calls(d)[c.floor] < 0 {
-				e.assign(c.floor, d)
+		if e.cfg.Control == Destination {
+			e.reassignLeft(c)
+		} else {
+			for _, d := range []int{1, -1} {
+				if len(e.waitingDir(c.floor, d)) > 0 && e.calls(d)[c.floor] < 0 {
+					e.assign(c.floor, d)
+				}
 			}
 		}
 		c.phase = idle
