@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/craftbyte-dev/hoistwright/building"
+	"github.com/craftbyte-dev/hoistwright/config"
 	"github.com/craftbyte-dev/hoistwright/sim"
 	"github.com/craftbyte-dev/hoistwright/units"
 )
@@ -59,8 +60,9 @@ type simOptions struct {
 }
 
 // simulateGroup runs one group through a template.
-func simulateGroup(b *building.Building, g *building.Group, o simOptions) (sim.Config, sim.Template, sim.Result, error) {
-	tpl, err := sim.TemplateNamed(o.template)
+func simulateGroup(f *config.File, g *building.Group, o simOptions) (sim.Config, sim.Template, sim.Result, error) {
+	b := &f.Building
+	tpl, err := f.Template(o.template)
 	if err != nil {
 		return sim.Config{}, tpl, sim.Result{}, usagef("--template: %v", err)
 	}
@@ -88,7 +90,7 @@ func simulateGroup(b *building.Building, g *building.Group, o simOptions) (sim.C
 func runSimulate(e env, args []string) error {
 	fs := flags("simulate")
 	group := fs.String("group", "", "the group, when the building has more than one")
-	template := fs.String("template", "uppeak", "the traffic template: uppeak, morning, lunch, evening or interfloor")
+	template := fs.String("template", "uppeak", "the traffic template: one of the file's, or uppeak, morning, lunch, evening or interfloor")
 	seed := fs.Int64("seed", 1, "the seed for the random arrivals; the same seed repeats a run")
 	cars := fs.Int("cars", 0, "try this many cars instead of the file's")
 	control := fs.String("control", "eta", "the group control: eta, nearest or destination")
@@ -105,16 +107,16 @@ func runSimulate(e env, args []string) error {
 	if *warmup < 0 {
 		return usagef("--warmup: %v minutes is below zero", *warmup)
 	}
-	b, sys, err := load(path, "")
+	f, sys, err := loadFile(path, "")
 	if err != nil {
 		return err
 	}
-	g, err := groupNamed(b, *group)
+	g, err := groupNamed(&f.Building, *group)
 	if err != nil {
 		return err
 	}
 	o := simOptions{template: *template, seed: *seed, cars: *cars, control: *control, warmup: *warmup * 60}
-	cfg, tpl, r, err := simulateGroup(b, g, o)
+	cfg, tpl, r, err := simulateGroup(f, g, o)
 	if err != nil {
 		return err
 	}

@@ -206,3 +206,55 @@ func TestLoadNamesTheFile(t *testing.T) {
 		t.Fatal("a missing file was read")
 	}
 }
+
+func TestTheFilesOwnTemplates(t *testing.T) {
+	text := strings.Replace(office, `"groups": [`, `"templates": [
+	  {"name": "Fire drill", "about": "everyone out", "periods": [{"minutes": 15, "rate": 30, "outgoing": 1}]}],
+	"groups": [`, 1)
+	f, err := config.Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Templates) != 1 || f.Templates[0].Name != "Fire drill" || f.Templates[0].Periods[0].Mix.Outgoing != 1 {
+		t.Fatalf("%+v", f.Templates)
+	}
+	drill, err := f.Template("fire drill")
+	if err != nil || drill.Duration() != 900 {
+		t.Fatalf("%+v %v", drill, err)
+	}
+	drill.Periods[0].Rate = 1
+	if f.Templates[0].Periods[0].Rate != 30 {
+		t.Fatal("changing a found template changed the file")
+	}
+	if lunch, err := f.Template("lunch"); err != nil || lunch.Name != "lunch" {
+		t.Fatalf("built in template: %v", err)
+	}
+	if _, err := f.Template("brunch"); err == nil || !strings.Contains(err.Error(), "nor in the file (Fire drill)") {
+		t.Fatalf("got %v", err)
+	}
+	plain, _ := config.Parse([]byte(office))
+	if _, err := plain.Template("brunch"); err == nil || strings.Contains(err.Error(), "nor in the file") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+func TestTemplateMistakes(t *testing.T) {
+	cases := []struct {
+		templates string
+		want      string
+	}{
+		{`[{"periods": [{"minutes": 5, "rate": 5, "incoming": 1}]}]`, "templates[0].name: is needed"},
+		{`[{"name": "x"}]`, "templates[0].periods: a template needs at least one period"},
+		{`[{"name": "x", "periods": [{"minutes": 5, "rate": 5}]}]`, "templates[0]: template \"x\" period 1 has a mix"},
+		{`[{"name": "x", "periods": [{"minutes": 0, "rate": 5, "incoming": 1}]}]`, "period 1 lasts 0 minutes"},
+		{`[{"name": "x", "periods": [{"minutes": 5, "rate": 5, "incoming": 1}]}, {"name": "X", "periods": [{"minutes": 5, "rate": 5, "incoming": 1}]}]`,
+			`templates[1].name: two templates are named "X"`},
+	}
+	for _, c := range cases {
+		text := strings.Replace(office, `"groups": [`, `"templates": `+c.templates+`, "groups": [`, 1)
+		_, err := config.Parse([]byte(text))
+		if err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Fatalf("%s\ngot %v\nwant %q", c.templates, err, c.want)
+		}
+	}
+}

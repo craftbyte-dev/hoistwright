@@ -21,12 +21,15 @@ import (
 	"github.com/craftbyte-dev/hoistwright/car"
 	"github.com/craftbyte-dev/hoistwright/door"
 	"github.com/craftbyte-dev/hoistwright/motion"
+	"github.com/craftbyte-dev/hoistwright/sim"
 	"github.com/craftbyte-dev/hoistwright/units"
 )
 
 // File is a building file read and checked.
 type File struct {
 	Building building.Building
+	// Templates are the building's own traffic templates, used before the built in ones.
+	Templates []sim.Template
 }
 
 type rawFloor struct {
@@ -62,11 +65,26 @@ type rawGroup struct {
 	Home         string   `json:"home"`
 }
 
+type rawPeriod struct {
+	Minutes    float64 `json:"minutes"`
+	Rate       float64 `json:"rate"`
+	Incoming   float64 `json:"incoming"`
+	Outgoing   float64 `json:"outgoing"`
+	Interfloor float64 `json:"interfloor"`
+}
+
+type rawTemplate struct {
+	Name    string      `json:"name"`
+	About   string      `json:"about"`
+	Periods []rawPeriod `json:"periods"`
+}
+
 type raw struct {
-	Name   string     `json:"name"`
-	Units  string     `json:"units"`
-	Floors []rawFloor `json:"floors"`
-	Groups []rawGroup `json:"groups"`
+	Name      string        `json:"name"`
+	Units     string        `json:"units"`
+	Floors    []rawFloor    `json:"floors"`
+	Groups    []rawGroup    `json:"groups"`
+	Templates []rawTemplate `json:"templates"`
 }
 
 // Defaults for what a group may leave out.
@@ -153,7 +171,57 @@ func Parse(data []byte) (File, error) {
 	if err := b.Check(); err != nil {
 		return File{}, err
 	}
+	seen := map[string]bool{}
+	for i, rt := range r.Templates {
+		t, err := templateOf(fmt.Sprintf("templates[%d]", i), rt)
+		if err != nil {
+			return File{}, err
+		}
+		key := strings.ToLower(t.Name)
+		if seen[key] {
+			return File{}, fmt.Errorf("templates[%d].name: two templates are named %q", i, t.Name)
+		}
+		seen[key] = true
+		f.Templates = append(f.Templates, t)
+	}
 	return f, nil
+}
+
+func templateOf(path string, rt rawTemplate) (sim.Template, error) {
+	t := sim.Template{Name: strings.TrimSpace(rt.Name), About: rt.About}
+	if t.Name == "" {
+		return t, fmt.Errorf("%s.name: is needed", path)
+	}
+	if len(rt.Periods) == 0 {
+		return t, fmt.Errorf("%s.periods: a template needs at least one period", path)
+	}
+	for _, p := range rt.Periods {
+		t.Periods = append(t.Periods, sim.Period{Minutes: p.Minutes, Rate: p.Rate,
+			Mix: sim.Mix{Incoming: p.Incoming, Outgoing: p.Outgoing, Interfloor: p.Interfloor}})
+	}
+	if err := t.Check(); err != nil {
+		return t, fmt.Errorf("%s: %v", path, err)
+	}
+	return t, nil
+}
+
+// Template finds a traffic template by name, the file's own first.
+func (f File) Template(name string) (sim.Template, error) {
+	for _, t := range f.Templates {
+		if strings.EqualFold(t.Name, strings.TrimSpace(name)) {
+			t.Periods = append([]sim.Period(nil), t.Periods...)
+			return t, nil
+		}
+	}
+	t, err := sim.TemplateNamed(name)
+	if err != nil && len(f.Templates) > 0 {
+		names := make([]string, len(f.Templates))
+		for i, t := range f.Templates {
+			names[i] = t.Name
+		}
+		return t, fmt.Errorf("%v, nor in the file (%s)", err, strings.Join(names, ", "))
+	}
+	return t, err
 }
 
 var runPattern = regexp.MustCompile(`^([A-Za-z]*)(\d+)\s*-\s*([A-Za-z]*)(\d+)$`)

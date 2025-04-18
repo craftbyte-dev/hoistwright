@@ -32,18 +32,26 @@ func unitsFlag(fs *flag.FlagSet) *string {
 
 // load reads a building file and the system its results are written in.
 func load(path, override string) (*building.Building, units.System, error) {
+	f, sys, err := loadFile(path, override)
+	if err != nil {
+		return nil, sys, err
+	}
+	return &f.Building, sys, nil
+}
+
+// loadFile reads a building file whole, with its templates.
+func loadFile(path, override string) (*config.File, units.System, error) {
 	f, err := config.Load(path)
 	if err != nil {
 		return nil, units.System{}, err
 	}
-	b := f.Building
-	sys := b.Units
+	sys := f.Building.Units
 	if override != "" {
 		if sys, err = units.SystemNamed(override); err != nil {
 			return nil, units.System{}, usagef("--units: %v", err)
 		}
 	}
-	return &b, sys, nil
+	return &f, sys, nil
 }
 
 // checkUnits refuses a --units value before any file is read.
