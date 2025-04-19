@@ -2,6 +2,7 @@ package sim_test
 
 import (
 	"math"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -19,7 +20,7 @@ func near(t *testing.T, got, want, tol float64) {
 func office() []sim.Floor {
 	floors := []sim.Floor{{Name: "G", Level: 0, Entrance: 1}}
 	for i := 1; i <= 12; i++ {
-		floors = append(floors, sim.Floor{Name: string(rune('A' + i)), Level: 0.4 + 3.6*float64(i), Population: 80})
+		floors = append(floors, sim.Floor{Name: strconv.Itoa(i), Level: 0.4 + 3.6*float64(i), Population: 80})
 	}
 	return floors
 }

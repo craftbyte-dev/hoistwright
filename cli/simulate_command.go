@@ -127,7 +127,9 @@ func runSimulate(e env, args []string) error {
 	if *asJSON {
 		return writeJSON(e, simDoc(g, cfg, tpl, o, s))
 	}
-	writeSummary(e, sys, g, cfg, tpl, o, s, *bins)
+	title := fmt.Sprintf("group %s: the %s template with %d cars under %s control, seed %d", g.Name, tpl.Name,
+		cfg.Cars, cfg.Control, o.seed)
+	writeSummary(e, sys, title, s, *bins)
 	return nil
 }
 
@@ -161,10 +163,8 @@ func clock(s float64) string {
 	return fmt.Sprintf("%02d:%02d", m, int(s)-60*m)
 }
 
-func writeSummary(e env, sys units.System, g *building.Group, cfg sim.Config, tpl sim.Template, o simOptions,
-	s sim.Summary, bins bool) {
-	fmt.Fprintf(e.stdout, "group %s: the %s template with %d cars under %s control, seed %d\n", g.Name, tpl.Name,
-		cfg.Cars, cfg.Control, o.seed)
+func writeSummary(e env, sys units.System, title string, s sim.Summary, bins bool) {
+	fmt.Fprintln(e.stdout, title)
 	delivered := "all delivered"
 	if s.Unserved > 0 {
 		delivered = fmt.Sprintf("%d still waiting or riding at the end", s.Unserved)
