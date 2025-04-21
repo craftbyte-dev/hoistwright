@@ -207,3 +207,44 @@ func TestRunRefusals(t *testing.T) {
 		t.Fatalf("%+v %v", r, err)
 	}
 }
+
+func TestATraceFollowsEachCar(t *testing.T) {
+	cfg := group(2)
+	cfg.Trace = true
+	r, err := sim.Run(cfg, []sim.Passenger{{ID: 0, Arrive: 0, From: 0, To: 12}, {ID: 1, Arrive: 1, From: 6, To: 0}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Trace) != 2 {
+		t.Fatalf("%d traces", len(r.Trace))
+	}
+	runs, stops := 0, 0
+	for i, segs := range r.Trace {
+		prev := 0.0
+		for _, s := range segs {
+			if s.To < s.From || s.From < prev-1e-9 {
+				t.Fatalf("car %d segments out of order: %+v", i, segs)
+			}
+			prev = s.To
+			if s.Doors {
+				stops++
+				if s.Start != s.End {
+					t.Fatalf("a stop that moves: %+v", s)
+				}
+			} else {
+				runs++
+			}
+		}
+	}
+	total := 0
+	for _, c := range r.Cars {
+		total += c.Runs
+	}
+	if runs != total || stops != 4 {
+		t.Fatalf("%d runs and %d stops traced against %+v", runs, stops, r.Cars)
+	}
+	plain, _ := sim.Run(group(2), []sim.Passenger{{ID: 0, Arrive: 0, From: 0, To: 12}})
+	if plain.Trace != nil {
+		t.Fatal("a trace kept unasked")
+	}
+}

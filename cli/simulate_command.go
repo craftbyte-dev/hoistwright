@@ -6,6 +6,7 @@ import (
 	"github.com/craftbyte-dev/hoistwright/building"
 	"github.com/craftbyte-dev/hoistwright/config"
 	"github.com/craftbyte-dev/hoistwright/sim"
+	"github.com/craftbyte-dev/hoistwright/svg"
 	"github.com/craftbyte-dev/hoistwright/units"
 )
 
@@ -13,7 +14,7 @@ func init() {
 	register("simulate", command{
 		summary: "simulate a group through a traffic template, passenger by passenger",
 		usage: "hoistwright simulate [--group NAME] [--template NAME] [--seed N] [--cars N] [--control eta|nearest|destination]\n" +
-			"       [--warmup MINUTES] [--bins] [--json] <building.json>",
+			"       [--warmup MINUTES] [--bins] [--svg FILE] [--window MINUTES] [--json] <building.json>",
 		run: runSimulate,
 	})
 }
@@ -57,6 +58,7 @@ type simOptions struct {
 	cars     int
 	control  string
 	warmup   float64
+	trace    bool
 }
 
 // simulateGroup runs one group through a template.
@@ -76,6 +78,7 @@ func simulateGroup(f *config.File, g *building.Group, o simOptions) (sim.Config,
 	if cfg.Control, err = sim.ControlNamed(o.control); err != nil {
 		return cfg, tpl, sim.Result{}, usagef("--control: %v", err)
 	}
+	cfg.Trace = o.trace
 	ps, err := sim.Generate(cfg.Floors, tpl, o.seed)
 	if err != nil {
 		return cfg, tpl, sim.Result{}, fmt.Errorf("group %s: %w", g.Name, err)
@@ -97,9 +100,14 @@ func runSimulate(e env, args []string) error {
 	warmup := fs.Float64("warmup", 5, "minutes at the start left out of the figures while the cars spread out")
 	bins := fs.Bool("bins", false, "also show each five minutes")
 	asJSON := fs.Bool("json", false, "write the summary as JSON")
+	drawing := fs.String("svg", "", "draw the cars through a window of the run into this SVG file")
+	window := fs.Float64("window", 10, "minutes the drawing covers from the end of the warm up")
 	path, err := parse(fs, args)
 	if err != nil {
 		return err
+	}
+	if !(*window > 0) || *window > 120 {
+		return usagef("--window: %v minutes is not a window of up to two hours", *window)
 	}
 	if *cars < 0 || *cars > 16 {
 		return usagef("--cars: %d is not a number of cars in a group (1 to 16)", *cars)
@@ -115,7 +123,8 @@ func runSimulate(e env, args []string) error {
 	if err != nil {
 		return err
 	}
-	o := simOptions{template: *template, seed: *seed, cars: *cars, control: *control, warmup: *warmup * 60}
+	o := simOptions{template: *template, seed: *seed, cars: *cars, control: *control, warmup: *warmup * 60,
+		trace: *drawing != ""}
 	cfg, tpl, r, err := simulateGroup(f, g, o)
 	if err != nil {
 		return err
@@ -124,6 +133,14 @@ func runSimulate(e env, args []string) error {
 		return usagef("--warmup: %v minutes leaves nothing of a %v minute template", *warmup, tpl.Duration()/60)
 	}
 	s := r.Summarise(o.warmup, tpl.Duration())
+	if *drawing != "" {
+		title := fmt.Sprintf("group %s, %d cars, %s control: %s from %s", g.Name, cfg.Cars, cfg.Control, tpl.Name,
+			clock(o.warmup))
+		chart := svg.SpaceTime(r.Trace, cfg.Floors, o.warmup, o.warmup+*window*60, title)
+		if err := writeFile(*drawing, chart); err != nil {
+			return err
+		}
+	}
 	if *asJSON {
 		return writeJSON(e, simDoc(g, cfg, tpl, o, s))
 	}

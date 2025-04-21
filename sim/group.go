@@ -25,6 +25,8 @@ type Config struct {
 	// Drain is how long after the last arrival the simulation runs on to deliver those
 	// still travelling, s. Zero allows half an hour.
 	Drain float64
+	// Trace keeps every run and every stop of every car, for drawing.
+	Trace bool
 }
 
 // Check reports a group that cannot be simulated.
@@ -80,6 +82,7 @@ type carState struct {
 	dests    []int
 	assigned int
 	stats    CarStats
+	trace    []Segment
 }
 
 // CarStats is what one car did.
@@ -381,6 +384,10 @@ func (e *engine) step(c *carState) {
 	case idle:
 		e.decide(c)
 	case moving:
+		if e.cfg.Trace {
+			c.trace = append(c.trace, Segment{From: c.departed + e.cfg.Car.StartDelay, To: e.now,
+				Start: e.level(c.origin), End: e.level(c.target)})
+		}
 		c.floor = c.target
 		e.open(c)
 	case opening, transfer:
@@ -392,6 +399,10 @@ func (e *engine) step(c *carState) {
 		c.phase = closing
 		c.until = e.now + e.cfg.Car.DoorClose
 	case closing:
+		if e.cfg.Trace {
+			c.trace = append(c.trace, Segment{From: c.opened, To: e.now, Start: e.level(c.floor),
+				End: e.level(c.floor), Doors: true})
+		}
 		// anyone left behind for want of room calls another car
 		if e.cfg.Control == Destination {
 			e.reassignLeft(c)
@@ -469,6 +480,9 @@ func Run(cfg Config, passengers []Passenger) (Result, error) {
 	r := Result{Passengers: ps, End: e.now}
 	for _, c := range e.cars {
 		r.Cars = append(r.Cars, c.stats)
+		if cfg.Trace {
+			r.Trace = append(r.Trace, c.trace)
+		}
 	}
 	return r, nil
 }
@@ -478,6 +492,16 @@ type Result struct {
 	Passengers []Passenger
 	Cars       []CarStats
 	End        float64 // s, when the last event happened
+	// Trace is each car's runs and stops in order, when the config asked for it.
+	Trace [][]Segment
+}
+
+// Segment is a stretch of a car's time: a run between two levels, or a stop with its
+// doors open from when they began to open to when they had closed.
+type Segment struct {
+	From, To   float64 // s
+	Start, End float64 // level, m
+	Doors      bool
 }
 
 // Delivered counts the passengers who reached their floor.

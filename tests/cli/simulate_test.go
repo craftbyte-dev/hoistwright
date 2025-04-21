@@ -2,6 +2,8 @@ package cli_test
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -131,5 +133,25 @@ func TestSimulateMistakes(t *testing.T) {
 		if r.code != cli.Usage || !strings.Contains(r.err, c.want) {
 			t.Fatalf("%v: %+v, want %q", c.args, r, c.want)
 		}
+	}
+}
+
+func TestSimulateDrawsTheCars(t *testing.T) {
+	out := filepath.Join(t.TempDir(), "cars.svg")
+	r := run("simulate", "--template", "lunch", "--svg", out, "--window", "5", buildingFile(t, office))
+	if r.code != cli.OK {
+		t.Fatalf("%+v", r)
+	}
+	data, err := os.ReadFile(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"group A, 4 cars, eta control: lunch from 05:00", "car 4", ">B1<", ">12<"} {
+		if !strings.Contains(string(data), want) {
+			t.Fatalf("drawing lacks %q", want)
+		}
+	}
+	if r := run("simulate", "--window", "0", buildingFile(t, office)); r.code != cli.Usage {
+		t.Fatalf("%+v", r)
 	}
 }
