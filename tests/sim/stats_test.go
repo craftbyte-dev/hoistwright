@@ -85,3 +85,15 @@ func TestAnUpPeakSummary(t *testing.T) {
 		t.Fatalf("%d bins over 40 minutes", len(s.Bins))
 	}
 }
+
+func TestWaitsAreTheCollectedPassengersInTheWindow(t *testing.T) {
+	r := sim.Result{Passengers: []sim.Passenger{
+		{Arrive: 1, Board: 4}, {Arrive: 10, Board: 25}, {Arrive: 20, Board: -1}, {Arrive: 400, Board: 402},
+	}}
+	if got := r.Waits(0, 0); len(got) != 3 || got[0] != 3 || got[2] != 2 {
+		t.Fatalf("%v", got)
+	}
+	if got := r.Waits(5, 300); len(got) != 1 || got[0] != 15 {
+		t.Fatalf("%v", got)
+	}
+}

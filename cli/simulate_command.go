@@ -14,7 +14,7 @@ func init() {
 	register("simulate", command{
 		summary: "simulate a group through a traffic template, passenger by passenger",
 		usage: "hoistwright simulate [--group NAME] [--template NAME] [--seed N] [--cars N] [--control eta|nearest|destination]\n" +
-			"       [--warmup MINUTES] [--bins] [--svg FILE] [--window MINUTES] [--json] <building.json>",
+			"       [--warmup MINUTES] [--bins] [--svg FILE] [--window MINUTES] [--hist FILE] [--json] <building.json>",
 		run: runSimulate,
 	})
 }
@@ -102,6 +102,7 @@ func runSimulate(e env, args []string) error {
 	asJSON := fs.Bool("json", false, "write the summary as JSON")
 	drawing := fs.String("svg", "", "draw the cars through a window of the run into this SVG file")
 	window := fs.Float64("window", 10, "minutes the drawing covers from the end of the warm up")
+	hist := fs.String("hist", "", "draw how long people waited into this SVG file")
 	path, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -138,6 +139,13 @@ func runSimulate(e env, args []string) error {
 			clock(o.warmup))
 		chart := svg.SpaceTime(r.Trace, cfg.Floors, o.warmup, o.warmup+*window*60, title)
 		if err := writeFile(*drawing, chart); err != nil {
+			return err
+		}
+	}
+	if *hist != "" {
+		title := fmt.Sprintf("group %s, %d cars, %s control: waiting in the %s template", g.Name, cfg.Cars,
+			cfg.Control, tpl.Name)
+		if err := writeFile(*hist, svg.Histogram(r.Waits(o.warmup, tpl.Duration()), 5, title, "waiting, s")); err != nil {
 			return err
 		}
 	}

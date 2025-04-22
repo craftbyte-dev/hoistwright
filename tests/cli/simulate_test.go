@@ -155,3 +155,23 @@ func TestSimulateDrawsTheCars(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+func TestSimulateAndReplayDrawTheWaits(t *testing.T) {
+	dir := t.TempDir()
+	a, b := filepath.Join(dir, "a.svg"), filepath.Join(dir, "b.svg")
+	if r := run("simulate", "--template", "evening", "--hist", a, buildingFile(t, office)); r.code != cli.OK {
+		t.Fatalf("%+v", r)
+	}
+	if r := run("replay", "--hist", b, buildingFile(t, office), journeysFile(t, survey)); r.code != cli.OK {
+		t.Fatalf("%+v", r)
+	}
+	for path, want := range map[string]string{a: "waiting in the evening template", b: "waiting in "} {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(data), want) || !strings.Contains(string(data), "share of passengers") {
+			t.Fatalf("%s lacks %q", path, want)
+		}
+	}
+}

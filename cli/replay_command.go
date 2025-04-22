@@ -5,12 +5,13 @@ import (
 	"os"
 
 	"github.com/craftbyte-dev/hoistwright/sim"
+	"github.com/craftbyte-dev/hoistwright/svg"
 )
 
 func init() {
 	register("replay", command{
 		summary: "run a group through journeys read from a CSV file, such as a traffic survey",
-		usage:   "hoistwright replay [--group NAME] [--cars N] [--control eta|nearest|destination] [--bins] [--json] <building.json> <journeys.csv>",
+		usage:   "hoistwright replay [--group NAME] [--cars N] [--control eta|nearest|destination] [--bins] [--hist FILE] [--json] <building.json> <journeys.csv>",
 		run:     runReplay,
 	})
 }
@@ -22,6 +23,7 @@ func runReplay(e env, args []string) error {
 	control := fs.String("control", "eta", "the group control: eta, nearest or destination")
 	bins := fs.Bool("bins", false, "also show each five minutes")
 	asJSON := fs.Bool("json", false, "write the summary as JSON")
+	hist := fs.String("hist", "", "draw how long people waited into this SVG file")
 	files, err := manyFiles(fs, args)
 	if err != nil {
 		return err
@@ -64,6 +66,12 @@ func runReplay(e env, args []string) error {
 		return err
 	}
 	s := r.Summarise(0, 0)
+	if *hist != "" {
+		title := fmt.Sprintf("group %s, %d cars, %s control: waiting in %s", g.Name, cfg.Cars, cfg.Control, files[1])
+		if err := writeFile(*hist, svg.Histogram(r.Waits(0, 0), 5, title, "waiting, s")); err != nil {
+			return err
+		}
+	}
 	if *asJSON {
 		doc := simDoc(g, cfg, sim.Template{Name: files[1]}, simOptions{}, s)
 		delete(doc, "seed")

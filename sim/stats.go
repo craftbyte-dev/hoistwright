@@ -134,3 +134,18 @@ func (r Result) Summarise(from, to float64) Summary {
 	}
 	return s
 }
+
+// Waits lists the waiting times of the passengers who arrived between from and to and
+// were collected; to of zero takes everyone.
+func (r Result) Waits(from, to float64) []float64 {
+	if to <= 0 {
+		to = math.Inf(1)
+	}
+	var out []float64
+	for _, p := range r.Passengers {
+		if p.Arrive >= from && p.Arrive < to && p.Board >= 0 {
+			out = append(out, p.Waiting())
+		}
+	}
+	return out
+}
