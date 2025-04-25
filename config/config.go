@@ -19,6 +19,7 @@ import (
 
 	"github.com/craftbyte-dev/hoistwright/building"
 	"github.com/craftbyte-dev/hoistwright/car"
+	"github.com/craftbyte-dev/hoistwright/criteria"
 	"github.com/craftbyte-dev/hoistwright/door"
 	"github.com/craftbyte-dev/hoistwright/motion"
 	"github.com/craftbyte-dev/hoistwright/sim"
@@ -30,6 +31,8 @@ type File struct {
 	Building building.Building
 	// Templates are the building's own traffic templates, used before the built in ones.
 	Templates []sim.Template
+	// Criteria are the standards of service the design is checked against.
+	Criteria criteria.Criteria
 }
 
 type rawFloor struct {
@@ -79,12 +82,21 @@ type rawTemplate struct {
 	Periods []rawPeriod `json:"periods"`
 }
 
+type rawCriteria struct {
+	Use      string   `json:"use"`
+	Handling *float64 `json:"handling"`
+	Interval string   `json:"interval"`
+	Waiting  string   `json:"waiting"`
+	Over60   *float64 `json:"over60"`
+}
+
 type raw struct {
 	Name      string        `json:"name"`
 	Units     string        `json:"units"`
 	Floors    []rawFloor    `json:"floors"`
 	Groups    []rawGroup    `json:"groups"`
 	Templates []rawTemplate `json:"templates"`
+	Criteria  *rawCriteria  `json:"criteria"`
 }
 
 // Defaults for what a group may leave out.
@@ -184,7 +196,42 @@ func Parse(data []byte) (File, error) {
 		seen[key] = true
 		f.Templates = append(f.Templates, t)
 	}
+	if f.Criteria, err = criteriaOf(r.Criteria); err != nil {
+		return File{}, err
+	}
 	return f, nil
+}
+
+// criteriaOf reads the standards of service: those for the building's use, with any of
+// them set apart.
+func criteriaOf(rc *rawCriteria) (criteria.Criteria, error) {
+	if rc == nil {
+		return criteria.ForUse("")
+	}
+	c, err := criteria.ForUse(rc.Use)
+	if err != nil {
+		return c, fmt.Errorf("criteria.use: %v", err)
+	}
+	if rc.Handling != nil {
+		c.Handling = *rc.Handling
+	}
+	if rc.Over60 != nil {
+		c.Over60 = *rc.Over60 / 100
+	}
+	if rc.Interval != "" {
+		if c.Interval, err = quantity("criteria.interval", rc.Interval, units.Duration, true, false); err != nil {
+			return c, err
+		}
+	}
+	if rc.Waiting != "" {
+		if c.Waiting, err = quantity("criteria.waiting", rc.Waiting, units.Duration, true, false); err != nil {
+			return c, err
+		}
+	}
+	if err := c.Check(); err != nil {
+		return c, fmt.Errorf("criteria: %v", err)
+	}
+	return c, nil
 }
 
 func templateOf(path string, rt rawTemplate) (sim.Template, error) {
