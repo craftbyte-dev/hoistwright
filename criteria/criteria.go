@@ -22,15 +22,16 @@ type Criteria struct {
 	Interval float64 `json:"interval_s"`       // longest up peak interval
 	Waiting  float64 `json:"waiting_s"`        // longest mean waiting time in a simulated peak
 	Over60   float64 `json:"over60_share"`     // largest share of passengers waiting over a minute
+	MinLoad  float64 `json:"min_load_kg"`      // the smallest car worth offering, kg
 }
 
 // ByUse lists the criteria for each kind of building.
 var ByUse = map[string]Criteria{
-	"office":      {Use: "office", Handling: 12, Interval: 30, Waiting: 25, Over60: 0.05},
-	"hotel":       {Use: "hotel", Handling: 12, Interval: 40, Waiting: 30, Over60: 0.08},
-	"residential": {Use: "residential", Handling: 6, Interval: 60, Waiting: 45, Over60: 0.15},
-	"hospital":    {Use: "hospital", Handling: 10, Interval: 40, Waiting: 30, Over60: 0.08},
-	"school":      {Use: "school", Handling: 15, Interval: 45, Waiting: 35, Over60: 0.10},
+	"office":      {Use: "office", Handling: 12, Interval: 30, Waiting: 25, Over60: 0.05, MinLoad: 1000},
+	"hotel":       {Use: "hotel", Handling: 12, Interval: 40, Waiting: 30, Over60: 0.08, MinLoad: 1000},
+	"residential": {Use: "residential", Handling: 6, Interval: 60, Waiting: 45, Over60: 0.15, MinLoad: 630},
+	"hospital":    {Use: "hospital", Handling: 10, Interval: 40, Waiting: 30, Over60: 0.08, MinLoad: 1275},
+	"school":      {Use: "school", Handling: 15, Interval: 45, Waiting: 35, Over60: 0.10, MinLoad: 1000},
 }
 
 // Uses lists the kinds of building in order of name.
@@ -67,6 +68,8 @@ func (c Criteria) Check() error {
 		return fmt.Errorf("a waiting time of %v s is not a target", c.Waiting)
 	case !(c.Over60 >= 0) || c.Over60 > 1:
 		return fmt.Errorf("a share of %v waiting over a minute is not a target", c.Over60)
+	case !(c.MinLoad >= 0) || c.MinLoad > 5000:
+		return fmt.Errorf("a smallest car of %v kg is not a target", c.MinLoad)
 	}
 	return nil
 }

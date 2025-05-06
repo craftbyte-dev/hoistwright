@@ -267,13 +267,14 @@ func TestCriteriaInTheFile(t *testing.T) {
 	if plain.Criteria.Use != "office" || plain.Criteria.Interval != 30 {
 		t.Fatalf("%+v", plain.Criteria)
 	}
-	text := strings.Replace(office, `"groups": [`, `"criteria": {"use": "hotel", "handling": 14, "interval": "35 s", "waiting": "0.5 min", "over60": 3}, "groups": [`, 1)
+	text := strings.Replace(office, `"groups": [`, `"criteria": {"use": "hotel", "handling": 14, "interval": "35 s", "waiting": "0.5 min", "over60": 3, "minLoad": "2500 lb"}, "groups": [`, 1)
 	f, err := config.Parse([]byte(text))
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := f.Criteria
-	if c.Use != "hotel" || c.Handling != 14 || c.Interval != 35 || c.Waiting != 30 || c.Over60 != 0.03 {
+	if c.Use != "hotel" || c.Handling != 14 || c.Interval != 35 || c.Waiting != 30 || c.Over60 != 0.03 ||
+		math.Abs(c.MinLoad-1133.98) > 0.01 {
 		t.Fatalf("%+v", c)
 	}
 	cases := []struct {
@@ -285,6 +286,7 @@ func TestCriteriaInTheFile(t *testing.T) {
 		{`{"waiting": "-3 s"}`, "criteria.waiting: -3 s is below zero"},
 		{`{"handling": 0}`, "criteria: a handling capacity of 0%"},
 		{`{"over60": 150}`, "criteria: a share of 1.5"},
+		{`{"minLoad": "heavy"}`, "criteria.minLoad:"},
 	}
 	for _, k := range cases {
 		text := strings.Replace(office, `"groups": [`, `"criteria": `+k.criteria+`, "groups": [`, 1)

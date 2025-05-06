@@ -88,6 +88,7 @@ type rawCriteria struct {
 	Interval string   `json:"interval"`
 	Waiting  string   `json:"waiting"`
 	Over60   *float64 `json:"over60"`
+	MinLoad  string   `json:"minLoad"`
 }
 
 type raw struct {
@@ -225,6 +226,11 @@ func criteriaOf(rc *rawCriteria) (criteria.Criteria, error) {
 	}
 	if rc.Waiting != "" {
 		if c.Waiting, err = quantity("criteria.waiting", rc.Waiting, units.Duration, true, false); err != nil {
+			return c, err
+		}
+	}
+	if rc.MinLoad != "" {
+		if c.MinLoad, err = quantity("criteria.minLoad", rc.MinLoad, units.Mass, true, false); err != nil {
 			return c, err
 		}
 	}

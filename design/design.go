@@ -31,6 +31,37 @@ type Brief struct {
 	Loading    float64 // share of rated persons boarding; zero takes 0.8
 	MaxCars    int     // zero allows 8
 	Jerk       float64 // zero takes the usual figure
+	// The run from the main entrance to the top of the zone at rated speed should take
+	// between these, s; zero takes 15 and 30. A slower car makes the top floors wait, a
+	// faster one costs more and never reaches its speed between floors.
+	MinRun, MaxRun float64
+}
+
+// speedsFor lists the standard speeds that run a rise in the brief's window of time, or
+// the one that comes nearest when none does.
+func (b Brief) speedsFor(rise float64) []float64 {
+	lo, hi := b.MinRun, b.MaxRun
+	if lo == 0 {
+		lo = 15
+	}
+	if hi == 0 {
+		hi = 30
+	}
+	var out []float64
+	nearest, gap := Speeds[0], math.Inf(1)
+	for _, v := range Speeds {
+		t := rise / v
+		if t >= lo-1e-9 && t <= hi+1e-9 {
+			out = append(out, v)
+		}
+		if d := math.Max(lo-t, t-hi); d < gap {
+			nearest, gap = v, d
+		}
+	}
+	if len(out) == 0 {
+		out = []float64{nearest}
+	}
+	return out
 }
 
 // Option is one group that was worked out.
@@ -85,6 +116,9 @@ func Search(b Brief, z rtt.Zone, c criteria.Criteria) ([]Option, error) {
 	rise := z[len(z)-1].Level
 	var out []Option
 	for _, std := range car.Standards {
+		if std.Load < c.MinLoad-1e-9 {
+			continue
+		}
 		persons, err := car.Car{Load: std.Load, Width: std.Width, Depth: std.Depth}.Persons()
 		if err != nil {
 			return nil, err
@@ -93,14 +127,10 @@ func Search(b Brief, z rtt.Zone, c criteria.Criteria) ([]Option, error) {
 		if err != nil {
 			return nil, err
 		}
-		for _, v := range Speeds {
+		for _, v := range b.speedsFor(rise) {
 			l, err := b.Lift(std.Load, v)
 			if err != nil {
 				return nil, err
-			}
-			// a car too fast for the rise never reaches its speed: a slower one does as well
-			if l.Drive.FullSpeedDistance() > rise {
-				continue
 			}
 			for n := 1; n <= maxCars; n++ {
 				r, err := rtt.UpPeak(l, z, p, n)
@@ -114,7 +144,7 @@ func Search(b Brief, z rtt.Zone, c criteria.Criteria) ([]Option, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, fmt.Errorf("a rise of %.1f m is too short for any standard speed", rise)
+		return nil, fmt.Errorf("no standard car is as large as the %v kg the criteria ask", c.MinLoad)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
 		a, b := out[i], out[j]

@@ -63,17 +63,52 @@ func TestATallerBuildingNeedsMoreOrFasterCars(t *testing.T) {
 	}
 }
 
-func TestNoSpeedTooFastForTheRise(t *testing.T) {
-	z := rtt.Even(4, 4, 3.5, 60) // a rise of 14.5 m
-	opts, err := design.Search(brief, z, office(t))
+func TestSpeedsSuitTheRise(t *testing.T) {
+	for _, n := range []int{4, 12, 20} {
+		z := rtt.Even(n, 4.5, 3.6, 60)
+		rise := z[len(z)-1].Level
+		opts, err := design.Search(brief, z, office(t))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, o := range opts {
+			run := rise / o.Speed
+			if (run < 15 || run > 30) && len(opts) > 0 && o.Speed != design.Speeds[0] {
+				t.Fatalf("%d floors: %v m/s runs the %.1f m rise in %.1f s", n, o.Speed, rise, run)
+			}
+		}
+	}
+	// a short rise that even the slowest car runs in under 15 s takes the slowest
+	short, err := design.Search(brief, rtt.Even(2, 4, 3.5, 40), office(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range short {
+		if o.Speed != 1.0 {
+			t.Fatalf("a rise of 7.5 m given %v m/s", o.Speed)
+		}
+	}
+}
+
+func TestNoCarSmallerThanTheUseAllows(t *testing.T) {
+	opts, err := design.Search(brief, rtt.Even(12, 4.5, 3.6, 80), office(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, o := range opts {
-		l, _ := brief.Lift(o.Load, o.Speed)
-		if l.Drive.FullSpeedDistance() > 14.5 {
-			t.Fatalf("%v m/s never reaches its speed on 14.5 m", o.Speed)
+		if o.Load < 1000 {
+			t.Fatalf("an office offered a %v kg car", o.Load)
 		}
+	}
+	flats, _ := criteria.ForUse("residential")
+	small, _ := design.Search(brief, rtt.Even(8, 3, 2.9, 40), flats)
+	if best, ok := design.Best(small); !ok || best.Load != 630 {
+		t.Fatalf("flats: %+v", best)
+	}
+	huge := office(t)
+	huge.MinLoad = 3000
+	if _, err := design.Search(brief, rtt.Even(8, 3, 2.9, 40), huge); err == nil {
+		t.Fatal("a 3000 kg car found among the standards")
 	}
 }
 
@@ -103,10 +138,6 @@ func TestSearchRefusals(t *testing.T) {
 	}
 	if _, err := design.Search(design.Brief{MaxCars: 40}, z, office(t)); err == nil {
 		t.Fatal("40 cars searched")
-	}
-	tiny := rtt.Zone{{Level: 0.5, Population: 10}}
-	if _, err := design.Search(brief, tiny, office(t)); err == nil {
-		t.Fatal("a rise of half a metre found a speed")
 	}
 	if _, err := (design.Brief{StartDelay: -1}).Lift(1000, 2.5); err == nil {
 		t.Fatal("a negative start delay accepted")

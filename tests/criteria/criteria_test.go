@@ -35,6 +35,7 @@ func TestCriteriaChecks(t *testing.T) {
 		"an interval":       func(c *criteria.Criteria) { c.Interval = 400 },
 		"a waiting time":    func(c *criteria.Criteria) { c.Waiting = -1 },
 		"over a minute":     func(c *criteria.Criteria) { c.Over60 = 2 },
+		"smallest car":      func(c *criteria.Criteria) { c.MinLoad = -5 },
 	}
 	for want, change := range cases {
 		c := good
