@@ -29,11 +29,12 @@ const (
 	Power
 	Energy
 	Force
+	LinearMass
 )
 
 var kindNames = [...]string{
 	"length", "speed", "acceleration", "jerk", "mass", "duration", "area", "power", "energy",
-	"force",
+	"force", "mass a length",
 }
 
 func (k Kind) String() string {
@@ -90,13 +91,16 @@ var factors = map[Kind]map[string]float64{
 	Force: {
 		"n": 1, "kn": 1000, "lbf": Pound * G, "kgf": G,
 	},
+	LinearMass: {
+		"kg/m": 1, "g/m": 0.001, "lb/ft": Pound / Foot,
+	},
 }
 
 // examples are named in the message for a quantity written without a unit.
 var examples = map[Kind]string{
 	Length: "m or ft", Speed: "m/s or fpm", Acceleration: "m/s2 or ft/s2",
 	Jerk: "m/s3 or ft/s3", Mass: "kg or lb", Duration: "s or min", Area: "m2 or ft2",
-	Power: "kW or hp", Energy: "kWh or J", Force: "kN or lbf",
+	Power: "kW or hp", Energy: "kWh or J", Force: "kN or lbf", LinearMass: "kg/m or lb/ft",
 }
 
 var number = regexp.MustCompile(`^[-+]?(\d+(\.\d*)?|\.\d+)([eE][-+]?\d+)?`)
@@ -184,15 +188,15 @@ func Number(x float64, decimals int) string {
 type System struct {
 	Name                                          string
 	Length, Speed, Acceleration, Jerk, Mass, Area string
-	Power, Energy, Force                          string
+	Power, Energy, Force, LinearMass              string
 }
 
 // The two systems a building file can ask its reports in.
 var (
 	Metric = System{Name: "si", Length: "m", Speed: "m/s", Acceleration: "m/s2", Jerk: "m/s3",
-		Mass: "kg", Area: "m2", Power: "kW", Energy: "kWh", Force: "kN"}
+		Mass: "kg", Area: "m2", Power: "kW", Energy: "kWh", Force: "kN", LinearMass: "kg/m"}
 	US = System{Name: "us", Length: "ft", Speed: "fpm", Acceleration: "ft/s2", Jerk: "ft/s3",
-		Mass: "lb", Area: "ft2", Power: "hp", Energy: "kWh", Force: "lbf"}
+		Mass: "lb", Area: "ft2", Power: "hp", Energy: "kWh", Force: "lbf", LinearMass: "lb/ft"}
 )
 
 // SystemNamed returns the system for "si" or "us".
@@ -227,6 +231,8 @@ func (s System) Unit(kind Kind) string {
 		return s.Energy
 	case Force:
 		return s.Force
+	case LinearMass:
+		return s.LinearMass
 	}
 	return "s"
 }
@@ -240,6 +246,7 @@ func (s System) Show(v float64, kind Kind, decimals int) string {
 var decimals = map[string]int{
 	"m": 2, "ft": 1, "m/s": 2, "fpm": 0, "m/s2": 2, "ft/s2": 1, "m/s3": 2, "ft/s3": 1,
 	"kg": 0, "lb": 0, "m2": 2, "ft2": 1, "kW": 1, "hp": 1, "kWh": 2, "kN": 2, "lbf": 0,
+	"kg/m": 2, "lb/ft": 2,
 }
 
 // Write writes an SI value in the system's unit for its kind, to the precision usual for

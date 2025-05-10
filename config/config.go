@@ -23,6 +23,7 @@ import (
 	"github.com/craftbyte-dev/hoistwright/door"
 	"github.com/craftbyte-dev/hoistwright/motion"
 	"github.com/craftbyte-dev/hoistwright/sim"
+	"github.com/craftbyte-dev/hoistwright/traction"
 	"github.com/craftbyte-dev/hoistwright/units"
 )
 
@@ -52,20 +53,48 @@ type rawDoor struct {
 }
 
 type rawGroup struct {
-	Name         string   `json:"name"`
-	Cars         int      `json:"cars"`
-	Serves       []string `json:"serves"`
-	Load         string   `json:"load"`
-	Width        string   `json:"width"`
-	Depth        string   `json:"depth"`
-	Speed        string   `json:"speed"`
-	Acceleration string   `json:"acceleration"`
-	Jerk         string   `json:"jerk"`
-	Door         *rawDoor `json:"door"`
-	StartDelay   string   `json:"startDelay"`
-	Transfer     string   `json:"transfer"`
-	Loading      float64  `json:"loading"`
-	Home         string   `json:"home"`
+	Name         string      `json:"name"`
+	Cars         int         `json:"cars"`
+	Serves       []string    `json:"serves"`
+	Load         string      `json:"load"`
+	Width        string      `json:"width"`
+	Depth        string      `json:"depth"`
+	Speed        string      `json:"speed"`
+	Acceleration string      `json:"acceleration"`
+	Jerk         string      `json:"jerk"`
+	Door         *rawDoor    `json:"door"`
+	StartDelay   string      `json:"startDelay"`
+	Transfer     string      `json:"transfer"`
+	Loading      float64     `json:"loading"`
+	Home         string      `json:"home"`
+	Machine      *rawMachine `json:"machine"`
+}
+
+type rawGroove struct {
+	Kind     string  `json:"kind"`
+	Undercut float64 `json:"undercut"`
+	Angle    float64 `json:"angle"`
+}
+
+type rawMachine struct {
+	CarMass        string     `json:"carMass"`
+	Balance        float64    `json:"balance"`
+	Roping         int        `json:"roping"`
+	Ropes          int        `json:"ropes"`
+	RopeDiameter   string     `json:"ropeDiameter"`
+	RopeMass       string     `json:"ropeMass"`
+	BreakingLoad   string     `json:"breakingLoad"`
+	Compensation   *string    `json:"compensation"`
+	Cable          string     `json:"cable"`
+	Sheave         string     `json:"sheave"`
+	Groove         *rawGroove `json:"groove"`
+	Wrap           float64    `json:"wrap"`
+	Braking        string     `json:"braking"`
+	Travel         string     `json:"travel"`
+	Efficiency     float64    `json:"efficiency"`
+	SimplePulleys  int        `json:"simplePulleys"`
+	ReversePulleys int        `json:"reversePulleys"`
+	PulleyDiameter string     `json:"pulleyDiameter"`
 }
 
 type rawPeriod struct {
@@ -408,7 +437,79 @@ func groupOf(path string, rg rawGroup, b *building.Building) (building.Group, er
 	if rg.Loading < 0 || rg.Loading > 1 || math.IsNaN(rg.Loading) {
 		return g, fmt.Errorf("%s.loading: %v is not a share between 0 and 1", path, rg.Loading)
 	}
+	if rg.Machine != nil {
+		m, err := machineOf(path+".machine", *rg.Machine)
+		if err != nil {
+			return g, err
+		}
+		g.Machine = &m
+	}
 	return g, nil
+}
+
+// machineOf reads a group's drive and roping; what is left out is filled in later from
+// usual practice.
+func machineOf(path string, rm rawMachine) (building.Machine, error) {
+	var m building.Machine
+	var err error
+	fields := []struct {
+		key  string
+		text string
+		kind units.Kind
+		into *float64
+	}{
+		{"carMass", rm.CarMass, units.Mass, &m.CarMass},
+		{"ropeDiameter", rm.RopeDiameter, units.Length, &m.RopeDiameter},
+		{"ropeMass", rm.RopeMass, units.LinearMass, &m.RopeMass},
+		{"breakingLoad", rm.BreakingLoad, units.Force, &m.BreakingLoad},
+		{"cable", rm.Cable, units.LinearMass, &m.Cable},
+		{"sheave", rm.Sheave, units.Length, &m.Sheave},
+		{"braking", rm.Braking, units.Acceleration, &m.Braking},
+		{"travel", rm.Travel, units.Length, &m.Travel},
+		{"pulleyDiameter", rm.PulleyDiameter, units.Length, &m.PulleyDiameter},
+	}
+	for _, f := range fields {
+		if *f.into, err = quantity(path+"."+f.key, f.text, f.kind, false, false); err != nil {
+			return m, err
+		}
+	}
+	if rm.Compensation != nil {
+		m.CompensationGiven = true
+		if m.Compensation, err = quantity(path+".compensation", *rm.Compensation, units.LinearMass, true, false); err != nil {
+			return m, err
+		}
+	}
+	switch {
+	case rm.Balance != 0 && (rm.Balance < 0.3 || rm.Balance > 0.6):
+		return m, fmt.Errorf("%s.balance: %v is outside the 0.3 to 0.6 counterweights are set to", path, rm.Balance)
+	case rm.Roping != 0 && rm.Roping != 1 && rm.Roping != 2:
+		return m, fmt.Errorf("%s.roping: %d to one; give 1 or 2", path, rm.Roping)
+	case rm.Ropes != 0 && (rm.Ropes < 2 || rm.Ropes > 12):
+		return m, fmt.Errorf("%s.ropes: %d; a traction lift has 2 to 12", path, rm.Ropes)
+	case rm.Wrap < 0 || rm.Wrap > 360:
+		return m, fmt.Errorf("%s.wrap: %v degrees is not a wrap", path, rm.Wrap)
+	case rm.Efficiency < 0 || rm.Efficiency > 1:
+		return m, fmt.Errorf("%s.efficiency: %v is not a share between 0 and 1", path, rm.Efficiency)
+	case rm.SimplePulleys < 0 || rm.ReversePulleys < 0 || rm.SimplePulleys+rm.ReversePulleys > 10:
+		return m, fmt.Errorf("%s: %d simple and %d reverse pulleys", path, rm.SimplePulleys, rm.ReversePulleys)
+	}
+	m.Balance, m.Roping, m.Ropes, m.Wrap, m.Efficiency = rm.Balance, rm.Roping, rm.Ropes, rm.Wrap, rm.Efficiency
+	m.SimplePulleys, m.ReversePulleys = rm.SimplePulleys, rm.ReversePulleys
+	if rm.Groove != nil {
+		switch strings.ToLower(strings.TrimSpace(rm.Groove.Kind)) {
+		case "", "u", "semicircular":
+			m.Groove.Kind = traction.U
+		case "v", "vee":
+			m.Groove.Kind = traction.V
+		default:
+			return m, fmt.Errorf("%s.groove.kind: %q is neither u nor v", path, rm.Groove.Kind)
+		}
+		m.Groove.Undercut, m.Groove.Angle = rm.Groove.Undercut, rm.Groove.Angle
+		if err := m.Groove.Check(); err != nil {
+			return m, fmt.Errorf("%s.groove: %v", path, err)
+		}
+	}
+	return m, nil
 }
 
 func driveOf(path string, rg rawGroup) (motion.Drive, error) {

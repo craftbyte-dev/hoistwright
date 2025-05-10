@@ -39,6 +39,8 @@ type Group struct {
 	Loading float64
 	// The floor the group loads at in the up peak; empty takes its lowest entrance.
 	Home string
+	// Machine is the drive and roping, if the file describes it.
+	Machine *Machine
 }
 
 // Building is the whole installation.

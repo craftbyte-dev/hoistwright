@@ -42,6 +42,8 @@ func TestParseReadsEachKind(t *testing.T) {
 		{"15 hp", units.Power, 11185.498074},
 		{"1 kWh", units.Energy, 3.6e6},
 		{"25 kN", units.Force, 25000},
+		{"0.35 kg/m", units.LinearMass, 0.35},
+		{"1 lb/ft", units.LinearMass, 1.488164},
 		{"-0.5 m", units.Length, -0.5},
 		{".75 s", units.Duration, 0.75},
 		{"1e3 kg", units.Mass, 1000},
@@ -158,7 +160,7 @@ func TestSystems(t *testing.T) {
 		t.Fatalf("durations in %q", got)
 	}
 	kinds := []units.Kind{units.Length, units.Speed, units.Acceleration, units.Jerk, units.Mass,
-		units.Area, units.Power, units.Energy, units.Force}
+		units.Area, units.Power, units.Energy, units.Force, units.LinearMass}
 	for _, k := range kinds {
 		if _, ok := units.Factor(k, us.Unit(k)); !ok {
 			t.Fatalf("US unit for %v is not readable", k)
@@ -192,6 +194,7 @@ func TestWriteUsesEachUnitsUsualPrecision(t *testing.T) {
 		{units.Metric, 3.6e6, units.Energy, "1.00 kWh"},
 		{units.US, 1000, units.Force, "225 lbf"},
 		{units.Metric, 12.25, units.Duration, "12.2 s"},
+		{units.US, 0.35, units.LinearMass, "0.24 lb/ft"},
 	}
 	for _, c := range cases {
 		if got := c.sys.Write(c.v, c.kind); got != c.want {
