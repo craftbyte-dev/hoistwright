@@ -3,6 +3,7 @@ package building
 import (
 	"math"
 
+	"github.com/craftbyte-dev/hoistwright/ropes"
 	"github.com/craftbyte-dev/hoistwright/traction"
 )
 
@@ -126,4 +127,12 @@ func (m Machine) Install(g *Group) traction.Install {
 	return traction.Install{CarMass: m.CarMass, Load: g.Car.Load, Balance: m.Balance, Roping: m.Roping,
 		Ropes: m.Ropes, RopeMass: m.RopeMass, Travel: m.Travel, Compensation: m.Compensation, Cable: m.Cable,
 		Speed: g.Drive.Speed, Braking: m.Braking, Wrap: m.Wrap, Groove: m.Groove}
+}
+
+// Suspension is the machine's roping as the safety factor check sees it.
+func (m Machine) Suspension(g *Group) ropes.Suspension {
+	return ropes.Suspension{CarMass: m.CarMass, Load: g.Car.Load, Roping: m.Roping, Ropes: m.Ropes,
+		Diameter: m.RopeDiameter, RopeMass: m.RopeMass, BreakingLoad: m.BreakingLoad, Travel: m.Travel,
+		Cable: m.Cable, Sheave: m.Sheave, Groove: m.Groove, SimplePulleys: m.SimplePulleys,
+		ReversePulleys: m.ReversePulleys, PulleyDiameter: m.PulleyDiameter}
 }
