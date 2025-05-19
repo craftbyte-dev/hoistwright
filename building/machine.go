@@ -3,6 +3,7 @@ package building
 import (
 	"math"
 
+	"github.com/craftbyte-dev/hoistwright/drive"
 	"github.com/craftbyte-dev/hoistwright/ropes"
 	"github.com/craftbyte-dev/hoistwright/traction"
 )
@@ -27,6 +28,7 @@ type Machine struct {
 	Braking           float64 // m/s2 in an emergency stop
 	Travel            float64 // m
 	Efficiency        float64 // of the machine and its sheaves, 0 to 1
+	Gear              float64 // reduction from motor to sheave; 0 for gearless
 	SimplePulleys     int     // pulleys the ropes bend round one way
 	ReversePulleys    int     // pulleys that bend them back the other way
 	PulleyDiameter    float64 // m
@@ -127,6 +129,13 @@ func (m Machine) Install(g *Group) traction.Install {
 	return traction.Install{CarMass: m.CarMass, Load: g.Car.Load, Balance: m.Balance, Roping: m.Roping,
 		Ropes: m.Ropes, RopeMass: m.RopeMass, Travel: m.Travel, Compensation: m.Compensation, Cable: m.Cable,
 		Speed: g.Drive.Speed, Braking: m.Braking, Wrap: m.Wrap, Groove: m.Groove}
+}
+
+// Drive is the machine as the sizing sees it.
+func (m Machine) Drive(g *Group) drive.Machine {
+	return drive.Machine{CarMass: m.CarMass, Load: g.Car.Load, Balance: m.Balance, Roping: m.Roping, Ropes: m.Ropes,
+		RopeMass: m.RopeMass, Travel: m.Travel, Speed: g.Drive.Speed, Accel: g.Drive.Accel, Sheave: m.Sheave,
+		Gear: m.Gear, Efficiency: m.Efficiency}
 }
 
 // Suspension is the machine's roping as the safety factor check sees it.

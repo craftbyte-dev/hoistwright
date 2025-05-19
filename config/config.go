@@ -92,6 +92,7 @@ type rawMachine struct {
 	Braking        string     `json:"braking"`
 	Travel         string     `json:"travel"`
 	Efficiency     float64    `json:"efficiency"`
+	Gear           float64    `json:"gear"`
 	SimplePulleys  int        `json:"simplePulleys"`
 	ReversePulleys int        `json:"reversePulleys"`
 	PulleyDiameter string     `json:"pulleyDiameter"`
@@ -490,11 +491,13 @@ func machineOf(path string, rm rawMachine) (building.Machine, error) {
 		return m, fmt.Errorf("%s.wrap: %v degrees is not a wrap", path, rm.Wrap)
 	case rm.Efficiency < 0 || rm.Efficiency > 1:
 		return m, fmt.Errorf("%s.efficiency: %v is not a share between 0 and 1", path, rm.Efficiency)
+	case rm.Gear < 0 || rm.Gear > 100:
+		return m, fmt.Errorf("%s.gear: %v is not a gear reduction", path, rm.Gear)
 	case rm.SimplePulleys < 0 || rm.ReversePulleys < 0 || rm.SimplePulleys+rm.ReversePulleys > 10:
 		return m, fmt.Errorf("%s: %d simple and %d reverse pulleys", path, rm.SimplePulleys, rm.ReversePulleys)
 	}
 	m.Balance, m.Roping, m.Ropes, m.Wrap, m.Efficiency = rm.Balance, rm.Roping, rm.Ropes, rm.Wrap, rm.Efficiency
-	m.SimplePulleys, m.ReversePulleys = rm.SimplePulleys, rm.ReversePulleys
+	m.SimplePulleys, m.ReversePulleys, m.Gear = rm.SimplePulleys, rm.ReversePulleys, rm.Gear
 	if rm.Groove != nil {
 		switch strings.ToLower(strings.TrimSpace(rm.Groove.Kind)) {
 		case "", "u", "semicircular":
