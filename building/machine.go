@@ -4,6 +4,7 @@ import (
 	"math"
 
 	"github.com/craftbyte-dev/hoistwright/drive"
+	"github.com/craftbyte-dev/hoistwright/energy"
 	"github.com/craftbyte-dev/hoistwright/ropes"
 	"github.com/craftbyte-dev/hoistwright/traction"
 )
@@ -29,10 +30,14 @@ type Machine struct {
 	Travel            float64 // m
 	Efficiency        float64 // of the machine and its sheaves, 0 to 1
 	Gear              float64 // reduction from motor to sheave; 0 for gearless
-	SimplePulleys     int     // pulleys the ropes bend round one way
-	ReversePulleys    int     // pulleys that bend them back the other way
-	PulleyDiameter    float64 // m
-	Assumed           []string
+	// Regenerative is set for a drive that returns braking energy to the supply.
+	Regenerative bool
+	// Idle is the power drawn standing, W; zero takes 150.
+	Idle           float64
+	SimplePulleys  int     // pulleys the ropes bend round one way
+	ReversePulleys int     // pulleys that bend them back the other way
+	PulleyDiameter float64 // m
+	Assumed        []string
 }
 
 // RopeMassFor is the usual mass a metre of a lift rope of the given diameter: about
@@ -121,6 +126,10 @@ func (b *Building) MachineOf(g *Group) Machine {
 		m.Efficiency = 0.85
 		assume("efficiency")
 	}
+	if m.Idle == 0 {
+		m.Idle = 150
+		assume("idle power")
+	}
 	return m
 }
 
@@ -129,6 +138,12 @@ func (m Machine) Install(g *Group) traction.Install {
 	return traction.Install{CarMass: m.CarMass, Load: g.Car.Load, Balance: m.Balance, Roping: m.Roping,
 		Ropes: m.Ropes, RopeMass: m.RopeMass, Travel: m.Travel, Compensation: m.Compensation, Cable: m.Cable,
 		Speed: g.Drive.Speed, Braking: m.Braking, Wrap: m.Wrap, Groove: m.Groove}
+}
+
+// Energy is the machine as the energy estimate sees it, its moving mass from the sizing.
+func (m Machine) Energy(g *Group, moving float64) energy.Lift {
+	return energy.Lift{CarMass: m.CarMass, Load: g.Car.Load, Balance: m.Balance, MovingMass: moving, Travel: m.Travel,
+		Speed: g.Drive.Speed, Efficiency: m.Efficiency, Regenerative: m.Regenerative, Idle: m.Idle}
 }
 
 // Drive is the machine as the sizing sees it.

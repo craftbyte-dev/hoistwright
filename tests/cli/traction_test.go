@@ -13,7 +13,7 @@ var machined = strings.Replace(office, `"speed": "2.5 m/s"}`, `"speed": "2.5 m/s
   "machine": {"carMass": "1600 kg", "balance": 0.5, "roping": 2, "ropes": 6, "ropeDiameter": "10 mm",
     "ropeMass": "0.35 kg/m", "compensation": "2.1 kg/m", "cable": "1.2 kg/m", "sheave": "400 mm",
     "groove": {"kind": "u", "undercut": 95, "angle": 30}, "wrap": 180, "braking": "0.5 m/s2",
-    "breakingLoad": "52 kN", "efficiency": 0.85}}`, 1)
+    "breakingLoad": "52 kN", "idle": "150 W", "efficiency": 0.85}}`, 1)
 
 func TestTractionOfAMachineInFull(t *testing.T) {
 	r := run("traction", buildingFile(t, machined))

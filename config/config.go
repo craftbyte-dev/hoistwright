@@ -93,6 +93,8 @@ type rawMachine struct {
 	Travel         string     `json:"travel"`
 	Efficiency     float64    `json:"efficiency"`
 	Gear           float64    `json:"gear"`
+	Regenerative   bool       `json:"regenerative"`
+	Idle           string     `json:"idle"`
 	SimplePulleys  int        `json:"simplePulleys"`
 	ReversePulleys int        `json:"reversePulleys"`
 	PulleyDiameter string     `json:"pulleyDiameter"`
@@ -468,6 +470,7 @@ func machineOf(path string, rm rawMachine) (building.Machine, error) {
 		{"braking", rm.Braking, units.Acceleration, &m.Braking},
 		{"travel", rm.Travel, units.Length, &m.Travel},
 		{"pulleyDiameter", rm.PulleyDiameter, units.Length, &m.PulleyDiameter},
+		{"idle", rm.Idle, units.Power, &m.Idle},
 	}
 	for _, f := range fields {
 		if *f.into, err = quantity(path+"."+f.key, f.text, f.kind, false, false); err != nil {
@@ -498,6 +501,7 @@ func machineOf(path string, rm rawMachine) (building.Machine, error) {
 	}
 	m.Balance, m.Roping, m.Ropes, m.Wrap, m.Efficiency = rm.Balance, rm.Roping, rm.Ropes, rm.Wrap, rm.Efficiency
 	m.SimplePulleys, m.ReversePulleys, m.Gear = rm.SimplePulleys, rm.ReversePulleys, rm.Gear
+	m.Regenerative = rm.Regenerative
 	if rm.Groove != nil {
 		switch strings.ToLower(strings.TrimSpace(rm.Groove.Kind)) {
 		case "", "u", "semicircular":
