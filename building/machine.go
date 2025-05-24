@@ -6,6 +6,7 @@ import (
 	"github.com/craftbyte-dev/hoistwright/drive"
 	"github.com/craftbyte-dev/hoistwright/energy"
 	"github.com/craftbyte-dev/hoistwright/ropes"
+	"github.com/craftbyte-dev/hoistwright/safety"
 	"github.com/craftbyte-dev/hoistwright/traction"
 )
 
@@ -33,7 +34,11 @@ type Machine struct {
 	// Regenerative is set for a drive that returns braking energy to the supply.
 	Regenerative bool
 	// Idle is the power drawn standing, W; zero takes 150.
-	Idle           float64
+	Idle float64
+	// Buffer is the kind of buffer, nil for the simplest the speed allows.
+	Buffer *safety.BufferKind
+	// CaptiveRoller is set for instantaneous gear whose rollers are held captive.
+	CaptiveRoller  bool
 	SimplePulleys  int     // pulleys the ropes bend round one way
 	ReversePulleys int     // pulleys that bend them back the other way
 	PulleyDiameter float64 // m

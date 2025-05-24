@@ -22,6 +22,7 @@ import (
 	"github.com/craftbyte-dev/hoistwright/criteria"
 	"github.com/craftbyte-dev/hoistwright/door"
 	"github.com/craftbyte-dev/hoistwright/motion"
+	"github.com/craftbyte-dev/hoistwright/safety"
 	"github.com/craftbyte-dev/hoistwright/sim"
 	"github.com/craftbyte-dev/hoistwright/traction"
 	"github.com/craftbyte-dev/hoistwright/units"
@@ -95,6 +96,8 @@ type rawMachine struct {
 	Gear           float64    `json:"gear"`
 	Regenerative   bool       `json:"regenerative"`
 	Idle           string     `json:"idle"`
+	Buffer         string     `json:"buffer"`
+	CaptiveRoller  bool       `json:"captiveRoller"`
 	SimplePulleys  int        `json:"simplePulleys"`
 	ReversePulleys int        `json:"reversePulleys"`
 	PulleyDiameter string     `json:"pulleyDiameter"`
@@ -502,6 +505,14 @@ func machineOf(path string, rm rawMachine) (building.Machine, error) {
 	m.Balance, m.Roping, m.Ropes, m.Wrap, m.Efficiency = rm.Balance, rm.Roping, rm.Ropes, rm.Wrap, rm.Efficiency
 	m.SimplePulleys, m.ReversePulleys, m.Gear = rm.SimplePulleys, rm.ReversePulleys, rm.Gear
 	m.Regenerative = rm.Regenerative
+	m.CaptiveRoller = rm.CaptiveRoller
+	if rm.Buffer != "" {
+		kind, err := bufferNamed(rm.Buffer)
+		if err != nil {
+			return m, fmt.Errorf("%s.buffer: %v", path, err)
+		}
+		m.Buffer = &kind
+	}
 	if rm.Groove != nil {
 		switch strings.ToLower(strings.TrimSpace(rm.Groove.Kind)) {
 		case "", "u", "semicircular":
@@ -622,4 +633,17 @@ func StandardCar(c car.Car) car.Car {
 		c.Width, c.Depth = s.Width, s.Depth
 	}
 	return c
+}
+
+// bufferNamed reads a kind of buffer.
+func bufferNamed(name string) (safety.BufferKind, error) {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "spring", "linear":
+		return safety.Linear, nil
+	case "polyurethane", "non linear", "nonlinear":
+		return safety.NonLinear, nil
+	case "oil", "hydraulic", "dissipation":
+		return safety.Dissipation, nil
+	}
+	return 0, fmt.Errorf("%q is not spring, polyurethane or oil", name)
 }
