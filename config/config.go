@@ -54,21 +54,27 @@ type rawDoor struct {
 }
 
 type rawGroup struct {
-	Name         string      `json:"name"`
-	Cars         int         `json:"cars"`
-	Serves       []string    `json:"serves"`
-	Load         string      `json:"load"`
-	Width        string      `json:"width"`
-	Depth        string      `json:"depth"`
-	Speed        string      `json:"speed"`
-	Acceleration string      `json:"acceleration"`
-	Jerk         string      `json:"jerk"`
-	Door         *rawDoor    `json:"door"`
-	StartDelay   string      `json:"startDelay"`
-	Transfer     string      `json:"transfer"`
-	Loading      float64     `json:"loading"`
-	Home         string      `json:"home"`
-	Machine      *rawMachine `json:"machine"`
+	Name         string           `json:"name"`
+	Cars         int              `json:"cars"`
+	Serves       []string         `json:"serves"`
+	Load         string           `json:"load"`
+	Width        string           `json:"width"`
+	Depth        string           `json:"depth"`
+	Speed        string           `json:"speed"`
+	Acceleration string           `json:"acceleration"`
+	Jerk         string           `json:"jerk"`
+	Door         *rawDoor         `json:"door"`
+	StartDelay   string           `json:"startDelay"`
+	Transfer     string           `json:"transfer"`
+	Loading      float64          `json:"loading"`
+	Home         string           `json:"home"`
+	Machine      *rawMachine      `json:"machine"`
+	Firefighting *rawFirefighting `json:"firefighting"`
+}
+
+type rawFirefighting struct {
+	Access    string `json:"access"`
+	Stretcher bool   `json:"stretcher"`
 }
 
 type rawGroove struct {
@@ -442,6 +448,13 @@ func groupOf(path string, rg rawGroup, b *building.Building) (building.Group, er
 	}
 	if rg.Loading < 0 || rg.Loading > 1 || math.IsNaN(rg.Loading) {
 		return g, fmt.Errorf("%s.loading: %v is not a share between 0 and 1", path, rg.Loading)
+	}
+	if rg.Firefighting != nil {
+		ff := building.Firefighting{Access: rg.Firefighting.Access, Stretcher: rg.Firefighting.Stretcher}
+		if ff.Access != "" && b.Index(ff.Access) < 0 {
+			return g, fmt.Errorf("%s.firefighting.access: %q is not a floor of the building", path, ff.Access)
+		}
+		g.Firefighting = &ff
 	}
 	if rg.Machine != nil {
 		m, err := machineOf(path+".machine", *rg.Machine)

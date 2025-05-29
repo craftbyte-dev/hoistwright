@@ -41,6 +41,14 @@ type Group struct {
 	Home string
 	// Machine is the drive and roping, if the file describes it.
 	Machine *Machine
+	// Firefighting marks a firefighters lift group and says how it is used.
+	Firefighting *Firefighting
+}
+
+// Firefighting is how a firefighters lift is used.
+type Firefighting struct {
+	Access    string // the fire service access level
+	Stretcher bool   // the car must take a stretcher
 }
 
 // Building is the whole installation.
