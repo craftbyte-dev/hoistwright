@@ -2,6 +2,9 @@ package cli
 
 import (
 	"fmt"
+	"math"
+	"strconv"
+	"strings"
 
 	"github.com/craftbyte-dev/hoistwright/building"
 	"github.com/craftbyte-dev/hoistwright/rtt"
@@ -11,8 +14,9 @@ import (
 func init() {
 	register("rtt", command{
 		summary: "the up peak round trip time, interval and handling capacity of each group",
-		usage:   "hoistwright rtt [--group NAME] [--cars N] [--loading SHARE] [--peak up|down] [--demand PERCENT] [--json] [--units si|us] <building.json>",
-		run:     runRTT,
+		usage: "hoistwright rtt [--group NAME] [--cars N] [--loading SHARE] [--peak up|down] [--demand PERCENT]\n" +
+			"       [--mix IN,OUT,BETWEEN] [--trials N] [--json] [--units si|us] <building.json>",
+		run: runRTT,
 	})
 }
 
@@ -76,6 +80,8 @@ func runRTT(e env, args []string) error {
 	loading := fs.Float64("loading", 0, "share of rated persons boarding, instead of 0.8")
 	peak := fs.String("peak", "up", "up for the morning up peak, down for the evening down peak")
 	demand := fs.Float64("demand", 12, "the down peak demand, percent of the population leaving in five minutes")
+	mixText := fs.String("mix", "", "work out mixed traffic by drawing trips, in, out and between floors, such as 45,45,10")
+	trials := fs.Int("trials", 20000, "how many trips to draw for --mix")
 	asJSON := fs.Bool("json", false, "write the results as JSON, in SI units")
 	path, err := parse(fs, args)
 	if err != nil {
@@ -106,6 +112,16 @@ func runRTT(e env, args []string) error {
 	}
 	if *peak == "down" {
 		return runDownPeak(e, b, sys, groups, *cars, *demand, *asJSON)
+	}
+	if *mixText != "" {
+		mix, err := readMix(*mixText)
+		if err != nil {
+			return usagef("--mix: %v", err)
+		}
+		if *trials < 100 || *trials > 1_000_000 {
+			return usagef("--trials: %d is not 100 to 1000000", *trials)
+		}
+		return runMixed(e, b, sys, groups, mix, *cars, *loading, *trials, *asJSON)
 	}
 	var results []groupResult
 	for _, g := range groups {
@@ -231,6 +247,83 @@ func runDownPeak(e env, b *building.Building, sys units.System, groups []*buildi
 	}
 	if asJSON {
 		return writeJSON(e, map[string]any{"name": b.Name, "peak": "down", "groups": docs})
+	}
+	return nil
+}
+
+// readMix reads three shares of journeys, in, out and between floors.
+func readMix(text string) (rtt.Mix, error) {
+	parts := strings.Split(text, ",")
+	if len(parts) != 3 {
+		return rtt.Mix{}, fmt.Errorf("%q is not three shares such as 45,45,10", text)
+	}
+	var v [3]float64
+	for i, p := range parts {
+		x, err := strconv.ParseFloat(strings.TrimSpace(p), 64)
+		if err != nil || x < 0 || math.IsInf(x, 0) {
+			return rtt.Mix{}, fmt.Errorf("%q is not a share", p)
+		}
+		v[i] = x
+	}
+	if v[0]+v[1]+v[2] <= 0 {
+		return rtt.Mix{}, fmt.Errorf("%q has no journeys", text)
+	}
+	return rtt.Mix{Incoming: v[0], Outgoing: v[1], Interfloor: v[2]}, nil
+}
+
+func runMixed(e env, b *building.Building, sys units.System, groups []*building.Group, mix rtt.Mix, cars int,
+	loading float64, trials int, asJSON bool) error {
+	var docs []map[string]any
+	for i, g := range groups {
+		if cars > 0 {
+			g.Cars = cars
+		}
+		if loading > 0 {
+			g.Loading = loading
+		}
+		l, err := g.Lift()
+		if err != nil {
+			return err
+		}
+		p, rated, err := g.Passengers()
+		if err != nil {
+			return err
+		}
+		var stops []rtt.Stop
+		for _, f := range servedFloors(b, g) {
+			st := rtt.Stop{Level: f.Level, Population: f.Population}
+			if f.Entrance {
+				st.Entrance = 1
+			}
+			stops = append(stops, st)
+		}
+		r, err := rtt.MonteCarlo(l, stops, mix, p, g.Cars, trials, 1)
+		if err != nil {
+			return fmt.Errorf("group %s: %w", g.Name, err)
+		}
+		if asJSON {
+			docs = append(docs, map[string]any{"group": g.Name, "cars": r.Cars, "trials": r.Trials,
+				"passengers": round(r.Passengers, 2), "rtt_s": round(r.RTT, 2), "spread_s": round(r.Spread, 2),
+				"up_stops": round(r.UpStops, 2), "down_stops": round(r.DownStops, 2), "highest_m": round(r.Highest, 2),
+				"interval_s": round(r.Interval, 2), "handling_5min": round(r.Handling, 1)})
+			continue
+		}
+		if i > 0 {
+			fmt.Fprintln(e.stdout)
+		}
+		fmt.Fprintf(e.stdout, "group %s: mixed traffic of %s in, %s out and %s between floors, %d trips drawn\n",
+			g.Name, number(mix.Incoming, 0), number(mix.Outgoing, 0), number(mix.Interfloor, 0), r.Trials)
+		t := newRows(e.stdout)
+		t.row("passengers a trip", fmt.Sprintf("%s of %d rated", number(r.Passengers, 1), rated))
+		t.row("stops", fmt.Sprintf("%s going up, %s coming down", number(r.UpStops, 2), number(r.DownStops, 2)))
+		t.row("highest floor reached", sys.Write(r.Highest, units.Length)+" up on average")
+		t.row("round trip time", fmt.Sprintf("%s, give or take %s", seconds(r.RTT), seconds(r.Spread)))
+		t.row("interval", seconds(r.Interval))
+		t.row("handling capacity", number(r.Handling, 1)+" persons in 5 minutes")
+		t.flush()
+	}
+	if asJSON {
+		return writeJSON(e, map[string]any{"name": b.Name, "mix": mix, "groups": docs})
 	}
 	return nil
 }

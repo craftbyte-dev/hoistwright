@@ -158,3 +158,36 @@ func TestRTTInTheDownPeak(t *testing.T) {
 		}
 	}
 }
+
+func TestRTTForMixedTraffic(t *testing.T) {
+	path := buildingFile(t, office)
+	r := run("rtt", "--mix", "45,45,10", "--trials", "5000", path)
+	if r.code != cli.OK {
+		t.Fatalf("%+v", r)
+	}
+	contains(t, r, "group A: mixed traffic of 45 in, 45 out and 10 between floors, 5000 trips drawn",
+		"passengers a trip", "13.6 of 17 rated", "going up", "coming down", "give or take", "persons in 5 minutes")
+	var doc struct {
+		Groups []struct {
+			Up   float64 `json:"up_stops"`
+			Down float64 `json:"down_stops"`
+			RTT  float64 `json:"rtt_s"`
+		}
+	}
+	if err := json.Unmarshal([]byte(run("rtt", "--mix", "1,0,0", "--trials", "5000", "--json", path).out), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if g := doc.Groups[0]; g.Down != 0 || g.Up < 8 || g.RTT < 100 {
+		t.Fatalf("%+v", g)
+	}
+	for _, args := range [][]string{
+		{"rtt", "--mix", "45,45", path},
+		{"rtt", "--mix", "a,b,c", path},
+		{"rtt", "--mix", "0,0,0", path},
+		{"rtt", "--mix", "1,0,0", "--trials", "5", path},
+	} {
+		if r := run(args...); r.code != cli.Usage {
+			t.Fatalf("%v: %+v", args, r)
+		}
+	}
+}
