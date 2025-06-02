@@ -74,6 +74,11 @@ func (d *Doc) Rect(x, y, w, h float64, s Style) {
 		f(math.Max(0, h)), s.attrs())
 }
 
+// Circle draws a circle.
+func (d *Doc) Circle(cx, cy, r float64, s Style) {
+	fmt.Fprintf(&d.b, `<circle cx="%s" cy="%s" r="%s"%s/>`+"\n", f(cx), f(cy), f(r), s.attrs())
+}
+
 // Poly draws a polyline.
 func (d *Doc) Poly(xs, ys []float64, s Style) {
 	pts := make([]string, len(xs))
