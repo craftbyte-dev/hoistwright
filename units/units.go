@@ -249,13 +249,16 @@ var decimals = map[string]int{
 	"kg/m": 2, "lb/ft": 2,
 }
 
+// Decimals is how finely the system's unit for a kind is usually written.
+func (s System) Decimals(kind Kind) int {
+	if d, ok := decimals[s.Unit(kind)]; ok {
+		return d
+	}
+	return 1
+}
+
 // Write writes an SI value in the system's unit for its kind, to the precision usual for
 // that unit.
 func (s System) Write(v float64, kind Kind) string {
-	unit := s.Unit(kind)
-	d, ok := decimals[unit]
-	if !ok {
-		d = 1
-	}
-	return Format(v, kind, unit, d)
+	return Format(v, kind, s.Unit(kind), s.Decimals(kind))
 }

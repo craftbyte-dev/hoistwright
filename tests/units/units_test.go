@@ -156,6 +156,9 @@ func TestSystems(t *testing.T) {
 	if got := si.Show(1275, units.Mass, 0); got != "1275 kg" {
 		t.Fatalf("got %q", got)
 	}
+	if us.Decimals(units.Speed) != 0 || si.Decimals(units.Speed) != 2 || si.Decimals(units.Duration) != 1 {
+		t.Fatal("decimals by unit")
+	}
 	if got := us.Unit(units.Duration); got != "s" {
 		t.Fatalf("durations in %q", got)
 	}
