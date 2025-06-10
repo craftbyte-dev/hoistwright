@@ -1,0 +1,128 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: gofmt, vet and staticcheck
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.5"
+          cache: false
+      - name: gofmt
+        run: |
+          out=$(gofmt -l .)
+          if [ -n "$out" ]; then echo "not formatted:"; echo "$out"; exit 1; fi
+      - name: vet
+        run: go vet ./...
+      - name: vet for windows and macos
+        run: |
+          GOOS=windows go vet ./...
+          GOOS=darwin go vet ./...
+      - name: staticcheck
+        run: go run honnef.co/go/tools/cmd/staticcheck@2024.1.1 ./...
+
+  test:
+    name: tests on ${{ matrix.os }} go ${{ matrix.go }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2022, macos-latest]
+        go: ["1.23.5"]
+        include:
+          - os: ubuntu-24.04
+            go: "1.24.0"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go }}
+          cache: false
+      - name: build
+        run: go build ./...
+      - name: test
+        run: go test -count=1 -shuffle=on ./...
+
+  coverage:
+    name: coverage
+    runs-on: ubuntu-24.04
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.5"
+          cache: false
+      - name: test with coverage across every package
+        # the race detector runs the simulations many times slower
+        run: go test -count=1 -race -timeout 30m -coverpkg=./... -coverprofile=coverage.out ./...
+      - name: at least 90 percent
+        run: |
+          total=$(go tool cover -func=coverage.out | awk '/^total:/ {sub("%", "", $3); print $3}')
+          echo "total coverage $total%"
+          awk -v t="$total" 'BEGIN { exit !(t >= 90) }'
+
+  examples:
+    name: examples through the command line
+    runs-on: ubuntu-24.04
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.5"
+          cache: false
+      - name: build
+        run: go build -o hoistwright ./cmd/hoistwright
+      - name: every building reads and lints
+        run: ./hoistwright lint examples/*.json
+      - name: traffic and machinery
+        # 0 is a design in order, 3 one found wanting; anything else is a failure
+        run: |
+          expect() {
+            want=$1; shift
+            set +e; "$@"; got=$?; set -e
+            if [ "$got" -ne "$want" ]; then echo "exit $got from $*, wanted $want"; exit 1; fi
+          }
+          expect 0 ./hoistwright info examples/quay-house.json
+          expect 0 ./hoistwright rtt examples/quay-house.json
+          expect 0 ./hoistwright rtt --peak down --demand 11 examples/quay-house.json
+          expect 0 ./hoistwright rtt --mix 45,45,10 --group Low examples/quay-house.json
+          expect 3 ./hoistwright check examples/quay-house.json
+          expect 0 ./hoistwright check examples/mill-court.json
+          expect 0 ./hoistwright size --group Low examples/quay-house.json
+          expect 0 ./hoistwright zone examples/long-slab.json
+          expect 3 ./hoistwright traction examples/quay-house.json
+          expect 0 ./hoistwright traction examples/mill-court.json
+          expect 0 ./hoistwright ropes examples/quay-house.json
+          expect 0 ./hoistwright drive examples/quay-house.json
+          expect 0 ./hoistwright energy examples/quay-house.json
+          expect 0 ./hoistwright safety examples/harbour-hotel.json
+          expect 0 ./hoistwright hoistway examples/quay-house.json
+          expect 3 ./hoistwright firefighting examples/quay-house.json
+          expect 0 ./hoistwright escalator --rise "4.5 m" --demand 600
+      - name: simulations
+        run: |
+          ./hoistwright simulate --group Low --template lunch --bins examples/quay-house.json
+          ./hoistwright simulate --group Guest --template "check out" examples/harbour-hotel.json
+          ./hoistwright replay --group Low examples/quay-house.json examples/quay-house-survey.csv
+      - name: drawings and the report
+        run: |
+          ./hoistwright section --out section.svg examples/quay-house.json
+          ./hoistwright simulate --group Low --svg cars.svg --hist waits.svg examples/quay-house.json
+          ./hoistwright profile --from G --to 20 --group High --svg run.svg examples/quay-house.json
+          ./hoistwright report --out report.md examples/quay-house.json

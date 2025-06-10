@@ -1,0 +1,23 @@
+{
+  "name": "Quay House",
+  "units": "si",
+  "criteria": {"use": "office"},
+  "floors": [
+    {"name": "B1", "level": "-4 m"},
+    {"name": "G", "level": "0 m", "entrance": true},
+    {"run": "1-10", "level": "5.2 m", "height": "3.75 m", "population": 95},
+    {"run": "11-20", "level": "42.7 m", "height": "3.75 m", "population": 90}
+  ],
+  "groups": [
+    {"name": "Low", "cars": 4, "serves": ["B1", "G", "1-10"], "load": "1275 kg", "width": "2.0 m", "depth": "1.4 m",
+     "speed": "2.5 m/s", "acceleration": "1.0 m/s2", "jerk": "1.5 m/s3",
+     "door": {"kind": "centre", "width": "1100 mm", "open": "1.9 s", "close": "2.7 s"}, "startDelay": "0.5 s",
+     "machine": {"carMass": "1650 kg", "balance": 0.45, "roping": 2, "ropes": 6, "ropeDiameter": "10 mm",
+       "ropeMass": "0.35 kg/m", "breakingLoad": "52 kN", "compensation": "2.1 kg/m", "cable": "1.2 kg/m",
+       "sheave": "400 mm", "groove": {"kind": "u", "undercut": 95, "angle": 30}, "braking": "0.5 m/s2",
+       "efficiency": 0.85, "regenerative": true, "idle": "90 W"}},
+    {"name": "High", "cars": 5, "serves": ["G", "11-20"], "load": "1600 kg", "width": "2.1 m", "depth": "1.6 m",
+     "speed": "5 m/s", "acceleration": "1.2 m/s2", "jerk": "1.8 m/s3",
+     "door": {"kind": "centre", "width": "1100 mm"}, "firefighting": {"access": "G"}}
+  ]
+}

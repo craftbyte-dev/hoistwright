@@ -1,0 +1,21 @@
+{
+  "name": "Harbour Hotel",
+  "units": "us",
+  "criteria": {"use": "hotel"},
+  "floors": [
+    {"name": "L", "level": "0 ft", "entrance": true},
+    {"name": "M", "level": "16 ft", "population": 40},
+    {"run": "2-14", "level": "30 ft", "height": "10.5 ft", "population": 55}
+  ],
+  "groups": [
+    {"name": "Guest", "cars": 4, "serves": ["all"], "load": "3500 lb", "speed": "500 fpm",
+     "door": {"kind": "centre", "width": "42 in"}},
+    {"name": "Service", "cars": 1, "serves": ["L", "2-14"], "load": "4500 lb", "speed": "350 fpm",
+     "door": {"kind": "side", "width": "48 in"}, "firefighting": {"access": "L", "stretcher": true}}
+  ],
+  "templates": [
+    {"name": "check out", "about": "guests leaving with luggage after breakfast",
+     "periods": [{"minutes": 20, "rate": 5, "incoming": 10, "outgoing": 80, "interfloor": 10},
+                 {"minutes": 40, "rate": 8, "incoming": 10, "outgoing": 85, "interfloor": 5}]}
+  ]
+}

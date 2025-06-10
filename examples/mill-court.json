@@ -1,0 +1,11 @@
+{
+  "name": "Mill Court",
+  "criteria": {"use": "residential"},
+  "floors": [
+    {"name": "G", "level": "0 m", "entrance": true, "population": 12},
+    {"run": "1-9", "level": "3.1 m", "height": "2.95 m", "population": 24}
+  ],
+  "groups": [{"name": "Core", "cars": 2, "serves": ["all"], "load": "630 kg", "width": "1.1 m", "depth": "1.4 m",
+    "speed": "1.0 m/s", "door": {"kind": "side", "width": "900 mm"},
+    "machine": {"roping": 2, "ropes": 4, "ropeDiameter": "8 mm", "sheave": "320 mm", "balance": 0.5, "idle": "60 W"}}]
+}

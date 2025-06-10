@@ -1,0 +1,8 @@
+{
+  "name": "Long Slab",
+  "floors": [
+    {"name": "G", "level": "0 m", "entrance": true},
+    {"run": "1-30", "level": "4.5 m", "height": "3.6 m", "population": 80}
+  ],
+  "groups": [{"name": "All", "cars": 8, "serves": ["all"], "load": "1600 kg", "speed": "4 m/s"}]
+}
