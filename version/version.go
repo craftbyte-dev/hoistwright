@@ -2,4 +2,4 @@
 package version
 
 // Number is the release, following semantic versioning.
-const Number = "0.0.1"
+const Number = "0.1.0"
