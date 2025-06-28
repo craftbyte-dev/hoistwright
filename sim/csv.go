@@ -93,7 +93,7 @@ func ReadPassengers(r io.Reader, floors []Floor) ([]Passenger, error) {
 	}
 	out := make([]Passenger, len(rows))
 	for i, r := range rows {
-		out[i] = Passenger{ID: i, Arrive: r.t - start, From: r.from, To: r.to, Board: -1, Alight: -1, Car: -1}
+		out[i] = Passenger{ID: i, Arrive: r.t - start, From: r.from, To: r.to, Board: -1, Alight: -1, Entered: -1, Car: -1}
 	}
 	return out, nil
 }

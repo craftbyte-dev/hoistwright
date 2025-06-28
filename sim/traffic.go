@@ -112,7 +112,9 @@ type Passenger struct {
 	// Filled in by the simulation; negative until it happens.
 	Board  float64 // when the doors of the car they boarded began to open
 	Alight float64 // when they stepped out at their floor
-	Car    int
+	// Entered is when they stepped into the car, after anyone getting out there.
+	Entered float64
+	Car     int
 }
 
 // Waiting is the time from reaching the landing to the doors of their car opening.
@@ -211,7 +213,7 @@ func Generate(floors []Floor, t Template, seed int64) ([]Passenger, error) {
 			}
 			if ok {
 				out = append(out, Passenger{ID: len(out), Arrive: clock, From: from, To: to,
-					Board: -1, Alight: -1, Car: -1})
+					Board: -1, Alight: -1, Entered: -1, Car: -1})
 			}
 		}
 		start = end

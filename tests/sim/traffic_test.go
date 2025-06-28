@@ -48,7 +48,7 @@ func TestAnUpPeakArrivesAtTheLobby(t *testing.T) {
 		if p.Arrive < prev || p.Arrive >= 3600 {
 			t.Fatalf("arrivals out of order: %v after %v", p.Arrive, prev)
 		}
-		if p.Board != -1 || p.Alight != -1 || p.Car != -1 {
+		if p.Board != -1 || p.Alight != -1 || p.Entered != -1 || p.Car != -1 {
 			t.Fatalf("passenger already served: %+v", p)
 		}
 		prev = p.Arrive

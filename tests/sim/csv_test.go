@@ -26,7 +26,7 @@ func TestReadJourneysInSeconds(t *testing.T) {
 		t.Fatalf("%+v", ps)
 	}
 	for i, p := range ps {
-		if p.ID != i || p.Board != -1 || p.Alight != -1 || p.Car != -1 {
+		if p.ID != i || p.Board != -1 || p.Alight != -1 || p.Entered != -1 || p.Car != -1 {
 			t.Fatalf("%+v", p)
 		}
 	}

@@ -355,6 +355,7 @@ func (e *engine) exchange(c *carState) int {
 		if mine && direction(p) == c.dir && len(c.load) < e.cfg.Car.Capacity {
 			moved++
 			p.Board = math.Max(c.opened, p.Arrive)
+			p.Entered = e.now + float64(moved)*tp
 			if dc {
 				c.pickups[side(c.dir)][c.floor]--
 				c.assigned--
@@ -436,7 +437,7 @@ func Run(cfg Config, passengers []Passenger) (Result, error) {
 	ps := make([]Passenger, len(passengers))
 	copy(ps, passengers)
 	for i := range ps {
-		ps[i].Board, ps[i].Alight, ps[i].Car = -1, -1, -1
+		ps[i].Board, ps[i].Alight, ps[i].Entered, ps[i].Car = -1, -1, -1, -1
 	}
 	drain := cfg.Drain
 	if drain == 0 {
