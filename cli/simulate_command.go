@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/craftbyte-dev/hoistwright/building"
 	"github.com/craftbyte-dev/hoistwright/config"
@@ -174,6 +175,7 @@ func simDoc(g *building.Group, cfg sim.Config, tpl sim.Template, o simOptions, s
 		"unserved": s.Unserved, "waiting": distDoc(s.Waiting), "transit": distDoc(s.Transit),
 		"journey": distDoc(s.Journey), "over_30s": round(s.Over30, 4), "over_60s": round(s.Over60, 4),
 		"stops": s.Stops, "runs": s.Runs, "distance_m": round(s.Distance, 1), "bins": bins,
+		"waiting_in": distDoc(s.Incoming), "waiting_out": distDoc(s.Outgoing), "waiting_between": distDoc(s.Interfloor),
 	}
 }
 
@@ -201,6 +203,18 @@ func writeSummary(e env, sys units.System, title string, s sim.Summary, bins boo
 	t.row("journey", distLine(s.Journey))
 	t.flush()
 	fmt.Fprintf(e.stdout, "  %s%% waited over 30 s and %s%% over 60 s\n", number(100*s.Over30, 1), number(100*s.Over60, 1))
+	var kinds []string
+	for _, k := range []struct {
+		name string
+		d    sim.Dist
+	}{{"in", s.Incoming}, {"out", s.Outgoing}, {"between floors", s.Interfloor}} {
+		if k.d.N > 0 {
+			kinds = append(kinds, fmt.Sprintf("%d %s waited %s", k.d.N, k.name, seconds(k.d.Mean)))
+		}
+	}
+	if len(kinds) > 1 {
+		fmt.Fprintf(e.stdout, "  by journey: %s\n", strings.Join(kinds, ", "))
+	}
 	fmt.Fprintf(e.stdout, "  the cars made %d stops on %d runs over %s\n", s.Stops, s.Runs, sys.Write(s.Distance, units.Length))
 	if bins {
 		b := newTable(e.stdout, "from", "arrivals", "mean wait", "90% wait")

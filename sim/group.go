@@ -478,7 +478,7 @@ func Run(cfg Config, passengers []Passenger) (Result, error) {
 			}
 		}
 	}
-	r := Result{Passengers: ps, End: e.now}
+	r := Result{Passengers: ps, End: e.now, Floors: cfg.Floors}
 	for _, c := range e.cars {
 		r.Cars = append(r.Cars, c.stats)
 		if cfg.Trace {
@@ -495,6 +495,8 @@ type Result struct {
 	End        float64 // s, when the last event happened
 	// Trace is each car's runs and stops in order, when the config asked for it.
 	Trace [][]Segment
+	// Floors are the floors the group served, for telling journeys in from journeys out.
+	Floors []Floor
 }
 
 // Segment is a stretch of a car's time: a run between two levels, or a stop with its

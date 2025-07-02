@@ -66,6 +66,34 @@ type Summary struct {
 	Stops      int
 	Runs       int
 	Distance   float64 // m, all cars
+	// Waiting by kind of journey: in from an entrance, out to one, and between floors.
+	Incoming, Outgoing, Interfloor Dist
+}
+
+// Kind is the kind of a journey.
+type Kind int
+
+const (
+	In Kind = iota
+	Out
+	Between
+)
+
+func (k Kind) String() string {
+	return [...]string{"in", "out", "between"}[k]
+}
+
+// KindOf says whether a journey comes in from an entrance, goes out to one, or runs
+// between floors.
+func KindOf(p Passenger, floors []Floor) Kind {
+	entrance := func(i int) bool { return i >= 0 && i < len(floors) && floors[i].Entrance > 0 }
+	switch {
+	case entrance(p.From) && !entrance(p.To):
+		return In
+	case entrance(p.To):
+		return Out
+	}
+	return Between
 }
 
 // BinLength is the length of each bin of a summary, s.
@@ -82,6 +110,7 @@ func (r Result) Summarise(from, to float64) Summary {
 	over30, over60 := 0, 0
 	bins := map[int]*Bin{}
 	var binWaits = map[int][]float64{}
+	byKind := map[Kind][]float64{}
 	for _, p := range r.Passengers {
 		if p.Arrive < from || p.Arrive >= to {
 			continue
@@ -102,6 +131,8 @@ func (r Result) Summarise(from, to float64) Summary {
 		transit = append(transit, p.Transit())
 		journey = append(journey, p.Journey())
 		binWaits[k] = append(binWaits[k], w)
+		kind := KindOf(p, r.Floors)
+		byKind[kind] = append(byKind[kind], w)
 		if w > 30 {
 			over30++
 		}
@@ -110,6 +141,7 @@ func (r Result) Summarise(from, to float64) Summary {
 		}
 	}
 	s.Waiting, s.Transit, s.Journey = Summarise(wait), Summarise(transit), Summarise(journey)
+	s.Incoming, s.Outgoing, s.Interfloor = Summarise(byKind[In]), Summarise(byKind[Out]), Summarise(byKind[Between])
 	if s.Delivered > 0 {
 		s.Over30 = float64(over30) / float64(s.Delivered)
 		s.Over60 = float64(over60) / float64(s.Delivered)

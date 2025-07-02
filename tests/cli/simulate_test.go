@@ -175,3 +175,12 @@ func TestSimulateAndReplayDrawTheWaits(t *testing.T) {
 		}
 	}
 }
+
+func TestSimulateBreaksWaitingDownByJourney(t *testing.T) {
+	r := run("simulate", "--template", "lunch", buildingFile(t, office))
+	contains(t, r, "by journey:", " in waited ", " out waited ", " between floors waited ")
+	up := run("simulate", buildingFile(t, office))
+	if strings.Contains(up.out, "by journey:") {
+		t.Fatalf("a pure up peak has one kind of journey:\n%s", up.out)
+	}
+}

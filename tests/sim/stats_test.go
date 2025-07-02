@@ -97,3 +97,26 @@ func TestWaitsAreTheCollectedPassengersInTheWindow(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+func TestWaitingByKindOfJourney(t *testing.T) {
+	floors := []sim.Floor{{Name: "G", Entrance: 1}, {Name: "1", Level: 4, Population: 10}, {Name: "2", Level: 8, Population: 10}}
+	in := sim.Passenger{From: 0, To: 2}
+	out := sim.Passenger{From: 1, To: 0}
+	between := sim.Passenger{From: 2, To: 1}
+	if sim.KindOf(in, floors) != sim.In || sim.KindOf(out, floors) != sim.Out || sim.KindOf(between, floors) != sim.Between {
+		t.Fatal("kinds of journey")
+	}
+	if sim.In.String() != "in" || sim.Between.String() != "between" {
+		t.Fatal("kind names")
+	}
+	r := simulate(t, group(4), "lunch", 6)
+	s := r.Summarise(300, 3600)
+	if s.Incoming.N+s.Outgoing.N+s.Interfloor.N != s.Delivered || s.Incoming.N == 0 || s.Outgoing.N == 0 || s.Interfloor.N == 0 {
+		t.Fatalf("%d + %d + %d of %d", s.Incoming.N, s.Outgoing.N, s.Interfloor.N, s.Delivered)
+	}
+	// with no floors known every journey counts as between floors
+	bare := sim.Result{Passengers: []sim.Passenger{{From: 0, To: 1, Board: 1, Alight: 5}}}
+	if got := bare.Summarise(0, 0); got.Interfloor.N != 1 {
+		t.Fatalf("%+v", got)
+	}
+}
