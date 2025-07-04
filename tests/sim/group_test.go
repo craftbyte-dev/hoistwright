@@ -248,3 +248,72 @@ func TestATraceFollowsEachCar(t *testing.T) {
 		t.Fatal("a trace kept unasked")
 	}
 }
+
+func TestAnIdleCarParksAtHome(t *testing.T) {
+	cfg := group(1)
+	cfg.Park = 10
+	cfg.Trace = true
+	r, err := sim.Run(cfg, []sim.Passenger{{ID: 0, Arrive: 0, From: 0, To: 8}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// up with the passenger, then home empty ten seconds after the doors close
+	if r.Cars[0].Runs != 2 || r.Cars[0].Stops != 2 {
+		t.Fatalf("%+v", r.Cars[0])
+	}
+	near(t, r.Cars[0].Distance, 2*cfg.Floors[8].Level, 1e-9)
+	last := r.Trace[0][len(r.Trace[0])-1]
+	if last.Doors || last.End != 0 {
+		t.Fatalf("the last segment is not the run home: %+v", last)
+	}
+	stay := group(1)
+	plain, _ := sim.Run(stay, []sim.Passenger{{ID: 0, Arrive: 0, From: 0, To: 8}})
+	if plain.Cars[0].Runs != 1 {
+		t.Fatalf("an unparked car moved: %+v", plain.Cars[0])
+	}
+}
+
+func TestACallStopsTheCarParking(t *testing.T) {
+	cfg := group(1)
+	cfg.Park = 5
+	ps := []sim.Passenger{
+		{ID: 0, Arrive: 0, From: 0, To: 10},
+		// a call from 6 while the car waits to park at 10
+		{ID: 1, Arrive: 29, From: 6, To: 12},
+	}
+	r, err := sim.Run(cfg, ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Delivered() != 2 {
+		t.Fatalf("%d delivered", r.Delivered())
+	}
+}
+
+func TestParkingSendsIdleCarsHomeInTheMorning(t *testing.T) {
+	plain := group(4)
+	parked := group(4)
+	parked.Park = 15
+	a := simulate(t, plain, "morning", 4)
+	b := simulate(t, parked, "morning", 4)
+	if b.Delivered() != len(b.Passengers) {
+		t.Fatalf("%d of %d delivered", b.Delivered(), len(b.Passengers))
+	}
+	runs := func(r sim.Result) int {
+		n := 0
+		for _, c := range r.Cars {
+			n += c.Runs
+		}
+		return n
+	}
+	// a parked car leaves the lobby with whoever is there, so parking is no sure gain;
+	// it must still send cars home
+	if runs(b) <= runs(a) {
+		t.Fatalf("parking made %d runs against %d", runs(b), runs(a))
+	}
+	bad := group(2)
+	bad.Park = -1
+	if _, err := sim.Run(bad, nil); err == nil {
+		t.Fatal("parking after a negative time")
+	}
+}

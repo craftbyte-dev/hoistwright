@@ -27,6 +27,9 @@ type Config struct {
 	Drain float64
 	// Trace keeps every run and every stop of every car, for drawing.
 	Trace bool
+	// Park sends a car left idle away from home back there after this many seconds,
+	// ready for the next arrivals; zero leaves idle cars where they stop.
+	Park float64
 }
 
 // Check reports a group that cannot be simulated.
@@ -40,6 +43,8 @@ func (c Config) Check() error {
 		return fmt.Errorf("a car for %d persons carries no one", c.Car.Capacity)
 	case c.Home < 0 || c.Home >= len(c.Floors):
 		return fmt.Errorf("home floor %d is not one the group serves", c.Home)
+	case !(c.Park >= 0) || c.Park > 3600:
+		return fmt.Errorf("parking after %v s", c.Park)
 	}
 	for i := 1; i < len(c.Floors); i++ {
 		if !(c.Floors[i].Level > c.Floors[i-1].Level) {
@@ -83,6 +88,8 @@ type carState struct {
 	assigned int
 	stats    CarStats
 	trace    []Segment
+	// parking is set while a car waits to park and while it runs home empty
+	parking bool
 }
 
 // CarStats is what one car did.
@@ -285,11 +292,27 @@ func (e *engine) decide(c *carState) {
 	}
 	if dir == 0 {
 		c.dir, c.phase, c.until = 0, idle, math.Inf(1)
+		if e.cfg.Park > 0 && c.floor != e.cfg.Home && len(c.load) == 0 {
+			c.parking, c.until = true, e.now+e.cfg.Park
+		}
 		return
 	}
+	c.parking = false
 	c.dir = dir
 	c.target = e.nextStop(c, dir)
 	c.origin, c.departed = c.floor, e.now
+	dist := e.level(c.target) - e.level(c.floor)
+	c.phase = moving
+	c.until = e.now + e.cfg.Car.StartDelay + e.cfg.Car.Drive.Time(dist)
+	c.stats.Runs++
+	c.stats.Distance += math.Abs(dist)
+}
+
+// park runs an idle car home empty.
+func (e *engine) park(c *carState) {
+	c.target = e.cfg.Home
+	c.origin, c.departed = c.floor, e.now
+	c.dir = sign(c.target - c.floor)
 	dist := e.level(c.target) - e.level(c.floor)
 	c.phase = moving
 	c.until = e.now + e.cfg.Car.StartDelay + e.cfg.Car.Drive.Time(dist)
@@ -383,6 +406,11 @@ func (e *engine) exchange(c *carState) int {
 func (e *engine) step(c *carState) {
 	switch c.phase {
 	case idle:
+		if c.parking && !e.anyBeyond(c, 1) && !e.anyBeyond(c, -1) && !e.hasCall(c, c.floor, 1) && !e.hasCall(c, c.floor, -1) {
+			e.park(c)
+			return
+		}
+		c.parking = false
 		e.decide(c)
 	case moving:
 		if e.cfg.Trace {
@@ -390,6 +418,13 @@ func (e *engine) step(c *carState) {
 				Start: e.level(c.origin), End: e.level(c.target)})
 		}
 		c.floor = c.target
+		if c.parking {
+			// home with no one to collect: stand with the doors shut
+			c.parking = false
+			c.phase = idle
+			e.decide(c)
+			return
+		}
 		e.open(c)
 	case opening, transfer:
 		if moved := e.exchange(c); moved > 0 {

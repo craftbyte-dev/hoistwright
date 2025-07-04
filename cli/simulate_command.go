@@ -15,7 +15,7 @@ func init() {
 	register("simulate", command{
 		summary: "simulate a group through a traffic template, passenger by passenger",
 		usage: "hoistwright simulate [--group NAME] [--template NAME] [--seed N] [--cars N] [--control eta|nearest|destination]\n" +
-			"       [--warmup MINUTES] [--bins] [--svg FILE] [--window MINUTES] [--hist FILE] [--json] <building.json>",
+			"       [--warmup MINUTES] [--park SECONDS] [--bins] [--svg FILE] [--window MINUTES] [--hist FILE] [--json] <building.json>",
 		run: runSimulate,
 	})
 }
@@ -60,6 +60,7 @@ type simOptions struct {
 	control  string
 	warmup   float64
 	trace    bool
+	park     float64
 }
 
 // simulateGroup runs one group through a template.
@@ -80,6 +81,7 @@ func simulateGroup(f *config.File, g *building.Group, o simOptions) (sim.Config,
 		return cfg, tpl, sim.Result{}, usagef("--control: %v", err)
 	}
 	cfg.Trace = o.trace
+	cfg.Park = o.park
 	ps, err := sim.Generate(cfg.Floors, tpl, o.seed)
 	if err != nil {
 		return cfg, tpl, sim.Result{}, fmt.Errorf("group %s: %w", g.Name, err)
@@ -104,6 +106,7 @@ func runSimulate(e env, args []string) error {
 	drawing := fs.String("svg", "", "draw the cars through a window of the run into this SVG file")
 	window := fs.Float64("window", 10, "minutes the drawing covers from the end of the warm up")
 	hist := fs.String("hist", "", "draw how long people waited into this SVG file")
+	park := fs.Float64("park", 0, "send idle cars home after this many seconds")
 	path, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -113,6 +116,9 @@ func runSimulate(e env, args []string) error {
 	}
 	if *cars < 0 || *cars > 16 {
 		return usagef("--cars: %d is not a number of cars in a group (1 to 16)", *cars)
+	}
+	if *park < 0 || *park > 3600 {
+		return usagef("--park: %v s is not 0 to 3600", *park)
 	}
 	if *warmup < 0 {
 		return usagef("--warmup: %v minutes is below zero", *warmup)
@@ -126,7 +132,7 @@ func runSimulate(e env, args []string) error {
 		return err
 	}
 	o := simOptions{template: *template, seed: *seed, cars: *cars, control: *control, warmup: *warmup * 60,
-		trace: *drawing != ""}
+		trace: *drawing != "", park: *park}
 	cfg, tpl, r, err := simulateGroup(f, g, o)
 	if err != nil {
 		return err

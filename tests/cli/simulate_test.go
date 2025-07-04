@@ -184,3 +184,14 @@ func TestSimulateBreaksWaitingDownByJourney(t *testing.T) {
 		t.Fatalf("a pure up peak has one kind of journey:\n%s", up.out)
 	}
 }
+
+func TestSimulateWithParking(t *testing.T) {
+	path := buildingFile(t, office)
+	doc := simulateJSON(t, "--template", "morning", "--park", "15", path)
+	if doc.Unserved != 0 {
+		t.Fatalf("%+v", doc)
+	}
+	if r := run("simulate", "--park", "-3", path); r.code != cli.Usage {
+		t.Fatalf("%+v", r)
+	}
+}
