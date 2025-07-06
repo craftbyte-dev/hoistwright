@@ -317,3 +317,22 @@ func TestParkingSendsIdleCarsHomeInTheMorning(t *testing.T) {
 		t.Fatal("parking after a negative time")
 	}
 }
+
+func TestAdvanceOpeningInTheSimulation(t *testing.T) {
+	plain := group(1)
+	early := group(1)
+	early.Car.AdvanceOpening = 0.8
+	ps := []sim.Passenger{{ID: 0, Arrive: 0, From: 3, To: 9}}
+	a, _ := sim.Run(plain, ps)
+	b, err := sim.Run(early, ps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// two stops, each 0.8 s sooner
+	near(t, a.Passengers[0].Alight-b.Passengers[0].Alight, 1.6, 1e-9)
+	near(t, a.Passengers[0].Board-b.Passengers[0].Board, 0.8, 1e-9)
+	early.Car.AdvanceOpening = 5
+	if _, err := sim.Run(early, ps); err == nil {
+		t.Fatal("doors opening earlier than they take")
+	}
+}

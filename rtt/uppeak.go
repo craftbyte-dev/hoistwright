@@ -12,6 +12,8 @@ type Lift struct {
 	Drive motion.Drive
 	// Door times in seconds, and the delay between the doors locking and the car moving.
 	DoorOpen, DoorClose, StartDelay float64
+	// AdvanceOpening is how long before the car stops its doors begin to open, s.
+	AdvanceOpening float64
 	// Transfer is the time for one passenger to get in or out, in seconds.
 	Transfer float64
 }
@@ -25,10 +27,14 @@ func (l Lift) Check() error {
 		name string
 		v    float64
 	}{{"door opening time", l.DoorOpen}, {"door closing time", l.DoorClose},
-		{"start delay", l.StartDelay}, {"passenger transfer time", l.Transfer}} {
+		{"start delay", l.StartDelay}, {"passenger transfer time", l.Transfer},
+		{"advance opening", l.AdvanceOpening}} {
 		if !(f.v >= 0) || math.IsInf(f.v, 0) {
 			return fmt.Errorf("%s %v s must be zero or more", f.name, f.v)
 		}
+	}
+	if l.AdvanceOpening > l.DoorOpen {
+		return fmt.Errorf("doors cannot begin to open %v s early when they take %v s to open", l.AdvanceOpening, l.DoorOpen)
 	}
 	return nil
 }
@@ -43,7 +49,7 @@ type Result struct {
 	Height      float64 // expected height of the reversal floor above the main entrance, m
 	FloorTime   float64 // tv: time to pass one average floor at rated speed, s
 	FlightOne   float64 // tf(1): flight time over one average floor, with the start delay
-	Performance float64 // T: tf(1) plus door closing and opening
+	Performance float64 // T: tf(1) plus door closing and opening, less any advance opening
 	StopTime    float64 // ts: time lost to each stop, T - tv
 	RTT         float64 // round trip time, s
 	Speed       float64 // the car's rated speed, m/s
@@ -89,7 +95,7 @@ func finish(l Lift, r Result, floorHeight float64, cars int) (Result, error) {
 	r.Speed = v
 	r.FloorTime = floorHeight / v
 	r.FlightOne = l.Drive.Time(floorHeight) + l.StartDelay
-	r.Performance = r.FlightOne + l.DoorClose + l.DoorOpen
+	r.Performance = r.FlightOne + l.DoorClose + l.DoorOpen - l.AdvanceOpening
 	r.StopTime = r.Performance - r.FloorTime
 	r.RTT = 2*r.Height/v + (r.Stops+1)*r.StopTime + 2*r.Passengers*l.Transfer
 	r.Interval = r.RTT / float64(cars)

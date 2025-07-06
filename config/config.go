@@ -54,22 +54,23 @@ type rawDoor struct {
 }
 
 type rawGroup struct {
-	Name         string           `json:"name"`
-	Cars         int              `json:"cars"`
-	Serves       []string         `json:"serves"`
-	Load         string           `json:"load"`
-	Width        string           `json:"width"`
-	Depth        string           `json:"depth"`
-	Speed        string           `json:"speed"`
-	Acceleration string           `json:"acceleration"`
-	Jerk         string           `json:"jerk"`
-	Door         *rawDoor         `json:"door"`
-	StartDelay   string           `json:"startDelay"`
-	Transfer     string           `json:"transfer"`
-	Loading      float64          `json:"loading"`
-	Home         string           `json:"home"`
-	Machine      *rawMachine      `json:"machine"`
-	Firefighting *rawFirefighting `json:"firefighting"`
+	Name           string           `json:"name"`
+	Cars           int              `json:"cars"`
+	Serves         []string         `json:"serves"`
+	Load           string           `json:"load"`
+	Width          string           `json:"width"`
+	Depth          string           `json:"depth"`
+	Speed          string           `json:"speed"`
+	Acceleration   string           `json:"acceleration"`
+	Jerk           string           `json:"jerk"`
+	Door           *rawDoor         `json:"door"`
+	StartDelay     string           `json:"startDelay"`
+	AdvanceOpening string           `json:"advanceOpening"`
+	Transfer       string           `json:"transfer"`
+	Loading        float64          `json:"loading"`
+	Home           string           `json:"home"`
+	Machine        *rawMachine      `json:"machine"`
+	Firefighting   *rawFirefighting `json:"firefighting"`
 }
 
 type rawFirefighting struct {
@@ -444,6 +445,9 @@ func groupOf(path string, rg rawGroup, b *building.Building) (building.Group, er
 		}
 	}
 	if g.Transfer, err = quantity(path+".transfer", rg.Transfer, units.Duration, false, false); err != nil {
+		return g, err
+	}
+	if g.AdvanceOpening, err = quantity(path+".advanceOpening", rg.AdvanceOpening, units.Duration, false, false); err != nil {
 		return g, err
 	}
 	if rg.Loading < 0 || rg.Loading > 1 || math.IsNaN(rg.Loading) {

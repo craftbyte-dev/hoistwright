@@ -85,6 +85,9 @@ func runInfo(e env, args []string) error {
 		fmt.Fprintf(e.stdout, "  drive %s and %s, start delay %s\n",
 			sys.Write(g.Drive.Accel, units.Acceleration), sys.Write(g.Drive.Jerk, units.Jerk),
 			seconds(g.StartDelay))
+		if g.AdvanceOpening > 0 {
+			fmt.Fprintf(e.stdout, "  doors begin to open %s before the car stops\n", seconds(g.AdvanceOpening))
+		}
 		fmt.Fprintf(e.stdout, "  %s opening doors of %s, opening %s and closing %s, %s a passenger\n",
 			g.Door.Kind, sys.Write(g.Door.Width, units.Length), seconds(l.DoorOpen), seconds(l.DoorClose),
 			seconds(l.Transfer))

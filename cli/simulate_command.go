@@ -37,7 +37,7 @@ func simConfig(b *building.Building, g *building.Group) (sim.Config, error) {
 	}
 	cfg := sim.Config{
 		Car: sim.Car{Capacity: rated, Drive: g.Drive, DoorOpen: l.DoorOpen, DoorClose: l.DoorClose,
-			StartDelay: l.StartDelay, Transfer: l.Transfer},
+			StartDelay: l.StartDelay, Transfer: l.Transfer, AdvanceOpening: l.AdvanceOpening},
 		Cars: g.Cars,
 	}
 	for _, f := range servedFloors(b, g) {

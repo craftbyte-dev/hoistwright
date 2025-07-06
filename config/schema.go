@@ -30,6 +30,7 @@ var descriptions = map[string]string{
 	"close":          "the door closing time",
 	"startDelay":     "from the doors locking to the car moving; 0.5 s if left out",
 	"transfer":       "the time for one passenger to get in or out",
+	"advanceOpening": "how long before the car stops its doors begin to open",
 	"loading":        "the share of rated persons boarding in the up peak; 0.8 if left out",
 	"home":           "the floor the group loads at; its lowest entrance if left out",
 	"machine":        "the drive and roping; what is left out is assumed from usual practice",

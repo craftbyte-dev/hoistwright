@@ -119,3 +119,26 @@ func TestInfoAsJSON(t *testing.T) {
 		t.Fatalf("%+v", doc.Floors[:2])
 	}
 }
+
+func TestAdvanceOpeningFromTheFile(t *testing.T) {
+	early := strings.Replace(office, `"speed": "2.5 m/s"}`, `"speed": "2.5 m/s", "advanceOpening": "0.5 s"}`, 1)
+	contains(t, run("info", buildingFile(t, early)), "doors begin to open 0.5 s before the car stops")
+	var a, b struct {
+		Groups []struct {
+			RTT float64 `json:"rtt_s"`
+		}
+	}
+	if err := json.Unmarshal([]byte(run("rtt", "--json", buildingFile(t, office)).out), &a); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(run("rtt", "--json", buildingFile(t, early)).out), &b); err != nil {
+		t.Fatal(err)
+	}
+	if b.Groups[0].RTT >= a.Groups[0].RTT {
+		t.Fatalf("%v against %v", b.Groups[0].RTT, a.Groups[0].RTT)
+	}
+	bad := strings.Replace(office, `"speed": "2.5 m/s"}`, `"speed": "2.5 m/s", "advanceOpening": "9 s"}`, 1)
+	if r := run("rtt", buildingFile(t, bad)); r.code != cli.Failed {
+		t.Fatalf("%+v", r)
+	}
+}

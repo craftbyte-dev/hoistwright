@@ -12,6 +12,8 @@ type Car struct {
 	Capacity                                  int // persons
 	Drive                                     motion.Drive
 	DoorOpen, DoorClose, StartDelay, Transfer float64 // s
+	// AdvanceOpening is how long before stopping the doors begin to open, s.
+	AdvanceOpening float64
 }
 
 // Config is a group to simulate and the floors it serves.
@@ -55,6 +57,9 @@ func (c Config) Check() error {
 		if !(t >= 0) || math.IsInf(t, 0) {
 			return fmt.Errorf("car times must be zero or more, not %v s", t)
 		}
+	}
+	if c.Car.AdvanceOpening > c.Car.DoorOpen || c.Car.AdvanceOpening < 0 {
+		return fmt.Errorf("doors cannot begin to open %v s early", c.Car.AdvanceOpening)
 	}
 	return c.Car.Drive.Check()
 }
@@ -426,6 +431,9 @@ func (e *engine) step(c *carState) {
 			return
 		}
 		e.open(c)
+		// doors that began to open while the car levelled are open the sooner
+		c.opened -= e.cfg.Car.AdvanceOpening
+		c.until -= e.cfg.Car.AdvanceOpening
 	case opening, transfer:
 		if moved := e.exchange(c); moved > 0 {
 			c.phase = transfer

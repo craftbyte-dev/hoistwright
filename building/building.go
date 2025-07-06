@@ -32,6 +32,8 @@ type Group struct {
 	Door   door.Door
 	// Delay between the doors locking and the car moving, s.
 	StartDelay float64
+	// How long before the car stops its doors begin to open, s.
+	AdvanceOpening float64
 	// Seconds for one passenger to get in or out; zero takes the typical figure for the
 	// door width.
 	Transfer float64
@@ -166,7 +168,7 @@ func (g *Group) Lift() (rtt.Lift, error) {
 		return rtt.Lift{}, err
 	}
 	l := rtt.Lift{Drive: g.Drive, DoorOpen: open, DoorClose: close, StartDelay: g.StartDelay,
-		Transfer: g.Transfer}
+		Transfer: g.Transfer, AdvanceOpening: g.AdvanceOpening}
 	if l.Transfer == 0 {
 		l.Transfer = door.Transfer(g.Door.Width)
 	}

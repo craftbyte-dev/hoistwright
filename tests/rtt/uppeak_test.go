@@ -113,3 +113,22 @@ func TestUpPeakRefusals(t *testing.T) {
 		}
 	}
 }
+
+func TestAdvanceOpeningSavesTimeAtEveryStop(t *testing.T) {
+	early := car
+	early.AdvanceOpening = 0.6
+	a, _ := rtt.UpPeakEqual(car, 12, 3.6, 10.4, 4)
+	b, err := rtt.UpPeakEqual(early, 12, 3.6, 10.4, 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	near(t, a.RTT-b.RTT, (a.Stops+1)*0.6, 1e-9)
+	early.AdvanceOpening = 3
+	if _, err := rtt.UpPeakEqual(early, 12, 3.6, 10.4, 4); err == nil {
+		t.Fatal("doors opening earlier than they take to open")
+	}
+	early.AdvanceOpening = -1
+	if _, err := rtt.UpPeakEqual(early, 12, 3.6, 10.4, 4); err == nil {
+		t.Fatal("a negative advance opening")
+	}
+}
