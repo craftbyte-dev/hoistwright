@@ -26,6 +26,7 @@ var helpExamples = map[string]string{
 	"schema":       "hoistwright schema",
 	"section":      "hoistwright section --out section.svg examples/quay-house.json",
 	"sensitivity":  "hoistwright sensitivity --group Low examples/quay-house.json",
+	"shuttle":      "hoistwright shuttle --rise '180 m' --people 4000",
 	"simulate":     "hoistwright simulate --group Low --template lunch examples/quay-house.json",
 	"stops":        "hoistwright stops --floors 12",
 	"size":         "hoistwright size --group Low examples/quay-house.json",
