@@ -49,3 +49,28 @@ func TestReportWithASimulationToAFile(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+func TestReportOpensWithASummary(t *testing.T) {
+	r := run("report", buildingFile(t, tower))
+	contains(t, r, "## Summary", "| group | cars | interval | handling | meets the criteria | traction | ropes | motor | energy class |",
+		"| Low | 4 x 3500 lb at 500 fpm |", "| High | 4 x 3500 lb at 800 fpm |")
+	if strings.Index(r.out, "## Summary") > strings.Index(r.out, "## Group Low") {
+		t.Fatal("the summary does not open the report")
+	}
+	good := strings.Replace(machined, `"cars": 4`, `"cars": 6`, 1)
+	contains(t, run("report", buildingFile(t, good)), "| yes | yes | yes | 18.5 kW |")
+	contains(t, run("report", buildingFile(t, office)), "| **no** |")
+}
+
+func TestReportSummaryAlone(t *testing.T) {
+	r := run("report", "--summary", buildingFile(t, tower))
+	if r.code != cli.OK || strings.Contains(r.out, "## Group") || !strings.Contains(r.out, "## Summary") {
+		t.Fatalf("%+v", r)
+	}
+	if strings.Count(r.out, "\n| ") != 4 {
+		t.Fatalf("a header, a rule and two groups:\n%s", r.out)
+	}
+	if r := run("report", "--summary", "--simulate", "lunch", buildingFile(t, tower)); r.code != cli.Usage {
+		t.Fatalf("%+v", r)
+	}
+}

@@ -22,7 +22,7 @@ import (
 func init() {
 	register("report", command{
 		summary: "write a design report of every group in Markdown",
-		usage:   "hoistwright report [--out FILE] [--simulate TEMPLATE] [--seed N] [--units si|us] <building.json>",
+		usage:   "hoistwright report [--out FILE] [--summary] [--simulate TEMPLATE] [--seed N] [--units si|us] <building.json>",
 		run:     runReport,
 	})
 }
@@ -33,6 +33,7 @@ func runReport(e env, args []string) error {
 	out := fs.String("out", "", "write the report to this file rather than the screen")
 	simulate := fs.String("simulate", "", "also simulate this template for each group, such as lunch")
 	seed := fs.Int64("seed", 1, "the seed for the simulation")
+	summary := fs.Bool("summary", false, "write only the summary table")
 	path, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -45,7 +46,15 @@ func runReport(e env, args []string) error {
 		return err
 	}
 	var b strings.Builder
-	if err := writeReport(&b, f, sys, *simulate, *seed); err != nil {
+	if *summary {
+		if *simulate != "" {
+			return usagef("the summary has no simulation: give --summary or --simulate")
+		}
+		err = reportSummary(&b, f, sys)
+	} else {
+		err = writeReport(&b, f, sys, *simulate, *seed)
+	}
+	if err != nil {
 		return err
 	}
 	if *out == "" {
@@ -83,6 +92,9 @@ func writeReport(w io.Writer, f *config.File, sys units.System, simulate string,
 	fmt.Fprintf(w, "Worked out by hoistwright %s. %d floors from %s to %s, %s people, %d lift groups, designed to %s criteria: at least %s%% of the population in five minutes at an interval of at most %s.\n\n",
 		version.Number, len(b.Floors), b.Floors[0].Name, b.Floors[len(b.Floors)-1].Name, number(people, 0), len(b.Groups),
 		f.Criteria.Use, number(f.Criteria.Handling, 1), seconds(f.Criteria.Interval))
+	if err := reportSummary(w, f, sys); err != nil {
+		return err
+	}
 	for i := range b.Groups {
 		if err := reportGroup(w, f, &b.Groups[i], sys, simulate, seed); err != nil {
 			return err
@@ -204,5 +216,56 @@ func reportMachine(w io.Writer, b *building.Building, g *building.Group, sys uni
 	if len(m.Assumed) > 0 {
 		fmt.Fprintf(w, "Assumed: %s.\n\n", strings.Join(m.Assumed, ", "))
 	}
+	return nil
+}
+
+// verdict writes yes or no for a table cell, with no in bold.
+func verdict(ok bool) string {
+	if ok {
+		return "yes"
+	}
+	return "**no**"
+}
+
+// reportSummary opens the report with a row for each group.
+func reportSummary(w io.Writer, f *config.File, sys units.System) error {
+	b := &f.Building
+	var rows [][]string
+	for i := range b.Groups {
+		g := &b.Groups[i]
+		gr, err := upPeak(b, g, 0, 0)
+		if err != nil {
+			return err
+		}
+		m := b.MachineOf(g)
+		cases, err := traction.Check(m.Install(g))
+		if err != nil {
+			return err
+		}
+		grips := true
+		for _, c := range cases {
+			grips = grips && c.Holds
+		}
+		rf, err := ropes.Factor(m.Suspension(g))
+		if err != nil {
+			return err
+		}
+		ds, err := drive.Size(m.Drive(g))
+		if err != nil {
+			return err
+		}
+		running := energy.Class(m.Energy(g, ds.MovingMass).Specific(), energy.RunningBounds)
+		meets := true
+		for _, x := range f.Criteria.UpPeak(gr.result, gr.population) {
+			meets = meets && x.Met
+		}
+		rows = append(rows, []string{g.Name, fmt.Sprintf("%d x %s at %s", g.Cars, sys.Write(g.Car.Load, units.Mass),
+			sys.Write(g.Drive.Speed, units.Speed)), seconds(gr.result.Interval), number(gr.result.Percent(gr.population), 1) + "%",
+			verdict(meets), verdict(grips), verdict(rf.OK), sys.Write(ds.Motor, units.Power), running})
+	}
+	fmt.Fprintln(w, "## Summary")
+	fmt.Fprintln(w)
+	mdTable(w, []string{"group", "cars", "interval", "handling", "meets the criteria", "traction", "ropes", "motor",
+		"energy class"}, rows)
 	return nil
 }
