@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 
+	"github.com/craftbyte-dev/hoistwright/energy"
 	"github.com/craftbyte-dev/hoistwright/motion"
 )
 
@@ -32,6 +33,8 @@ type Config struct {
 	// Park sends a car left idle away from home back there after this many seconds,
 	// ready for the next arrivals; zero leaves idle cars where they stop.
 	Park float64
+	// Energy, when given, costs each run with the load aboard.
+	Energy *energy.Lift
 }
 
 // Check reports a group that cannot be simulated.
@@ -103,6 +106,7 @@ type CarStats struct {
 	Runs     int
 	Distance float64 // m
 	Carried  int
+	Energy   float64 // J taken from the supply, when the config costs it
 }
 
 type engine struct {
@@ -191,7 +195,7 @@ func (e *engine) arrive(p *Passenger) {
 func (e *engine) assign(floor, dir int) {
 	best, bestCost := 0, math.Inf(1)
 	for _, c := range e.cars {
-		if cost := e.cost(c, floor, dir); cost < bestCost {
+		if cost := e.callCost(c, floor, dir); cost < bestCost {
 			best, bestCost = c.id, cost
 		}
 	}
@@ -311,6 +315,7 @@ func (e *engine) decide(c *carState) {
 	c.until = e.now + e.cfg.Car.StartDelay + e.cfg.Car.Drive.Time(dist)
 	c.stats.Runs++
 	c.stats.Distance += math.Abs(dist)
+	e.cost(c, dist)
 }
 
 // park runs an idle car home empty.
@@ -323,6 +328,18 @@ func (e *engine) park(c *carState) {
 	c.until = e.now + e.cfg.Car.StartDelay + e.cfg.Car.Drive.Time(dist)
 	c.stats.Runs++
 	c.stats.Distance += math.Abs(dist)
+	e.cost(c, dist)
+}
+
+// PersonMass is the mass counted for each passenger when costing a run, kg.
+const PersonMass = 75.0
+
+// cost adds the energy of a run to a car's tally.
+func (e *engine) cost(c *carState, dist float64) {
+	if e.cfg.Energy == nil || dist == 0 {
+		return
+	}
+	c.stats.Energy += e.cfg.Energy.Run(float64(len(c.load))*PersonMass, math.Abs(dist), dist > 0)
 }
 
 func (e *engine) open(c *carState) {

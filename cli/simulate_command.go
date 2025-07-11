@@ -6,6 +6,7 @@ import (
 
 	"github.com/craftbyte-dev/hoistwright/building"
 	"github.com/craftbyte-dev/hoistwright/config"
+	"github.com/craftbyte-dev/hoistwright/drive"
 	"github.com/craftbyte-dev/hoistwright/sim"
 	"github.com/craftbyte-dev/hoistwright/svg"
 	"github.com/craftbyte-dev/hoistwright/units"
@@ -15,7 +16,7 @@ func init() {
 	register("simulate", command{
 		summary: "simulate a group through a traffic template, passenger by passenger",
 		usage: "hoistwright simulate [--group NAME] [--template NAME] [--seed N] [--cars N] [--control eta|nearest|destination]\n" +
-			"       [--warmup MINUTES] [--park SECONDS] [--bins] [--svg FILE] [--window MINUTES] [--hist FILE] [--json] <building.json>",
+			"       [--warmup MINUTES] [--park SECONDS] [--energy] [--bins] [--svg FILE] [--window MINUTES] [--hist FILE] [--json] <building.json>",
 		run: runSimulate,
 	})
 }
@@ -61,6 +62,7 @@ type simOptions struct {
 	warmup   float64
 	trace    bool
 	park     float64
+	energy   bool
 }
 
 // simulateGroup runs one group through a template.
@@ -82,6 +84,15 @@ func simulateGroup(f *config.File, g *building.Group, o simOptions) (sim.Config,
 	}
 	cfg.Trace = o.trace
 	cfg.Park = o.park
+	if o.energy {
+		m := b.MachineOf(g)
+		ds, err := drive.Size(m.Drive(g))
+		if err != nil {
+			return cfg, tpl, sim.Result{}, err
+		}
+		l := m.Energy(g, ds.MovingMass)
+		cfg.Energy = &l
+	}
 	ps, err := sim.Generate(cfg.Floors, tpl, o.seed)
 	if err != nil {
 		return cfg, tpl, sim.Result{}, fmt.Errorf("group %s: %w", g.Name, err)
@@ -107,6 +118,7 @@ func runSimulate(e env, args []string) error {
 	window := fs.Float64("window", 10, "minutes the drawing covers from the end of the warm up")
 	hist := fs.String("hist", "", "draw how long people waited into this SVG file")
 	park := fs.Float64("park", 0, "send idle cars home after this many seconds")
+	costed := fs.Bool("energy", false, "also cost each run's energy from the group's machine")
 	path, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -132,7 +144,7 @@ func runSimulate(e env, args []string) error {
 		return err
 	}
 	o := simOptions{template: *template, seed: *seed, cars: *cars, control: *control, warmup: *warmup * 60,
-		trace: *drawing != "", park: *park}
+		trace: *drawing != "", park: *park, energy: *costed}
 	cfg, tpl, r, err := simulateGroup(f, g, o)
 	if err != nil {
 		return err
@@ -181,6 +193,7 @@ func simDoc(g *building.Group, cfg sim.Config, tpl sim.Template, o simOptions, s
 		"unserved": s.Unserved, "waiting": distDoc(s.Waiting), "transit": distDoc(s.Transit),
 		"journey": distDoc(s.Journey), "over_30s": round(s.Over30, 4), "over_60s": round(s.Over60, 4),
 		"stops": s.Stops, "runs": s.Runs, "distance_m": round(s.Distance, 1), "bins": bins,
+		"energy_kwh": round(s.Energy/3.6e6, 3),
 		"waiting_in": distDoc(s.Incoming), "waiting_out": distDoc(s.Outgoing), "waiting_between": distDoc(s.Interfloor),
 	}
 }
@@ -222,6 +235,13 @@ func writeSummary(e env, sys units.System, title string, s sim.Summary, bins boo
 		fmt.Fprintf(e.stdout, "  by journey: %s\n", strings.Join(kinds, ", "))
 	}
 	fmt.Fprintf(e.stdout, "  the cars made %d stops on %d runs over %s\n", s.Stops, s.Runs, sys.Write(s.Distance, units.Length))
+	if s.Energy != 0 {
+		per := 0.0
+		if s.Delivered > 0 {
+			per = s.Energy / 3600 / float64(s.Delivered)
+		}
+		fmt.Fprintf(e.stdout, "  the runs took %s kWh, %s Wh a passenger\n", number(s.Energy/3.6e6, 2), number(per, 1))
+	}
 	if bins {
 		b := newTable(e.stdout, "from", "arrivals", "mean wait", "90% wait")
 		for _, bin := range s.Bins {

@@ -66,6 +66,7 @@ type Summary struct {
 	Stops      int
 	Runs       int
 	Distance   float64 // m, all cars
+	Energy     float64 // J, all cars, when the simulation costed it
 	// Waiting by kind of journey: in from an entrance, out to one, and between floors.
 	Incoming, Outgoing, Interfloor Dist
 }
@@ -163,6 +164,7 @@ func (r Result) Summarise(from, to float64) Summary {
 		s.Stops += c.Stops
 		s.Runs += c.Runs
 		s.Distance += c.Distance
+		s.Energy += c.Energy
 	}
 	return s
 }

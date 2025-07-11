@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/craftbyte-dev/hoistwright/energy"
 	"github.com/craftbyte-dev/hoistwright/motion"
 	"github.com/craftbyte-dev/hoistwright/sim"
 )
@@ -334,5 +335,24 @@ func TestAdvanceOpeningInTheSimulation(t *testing.T) {
 	early.Car.AdvanceOpening = 5
 	if _, err := sim.Run(early, ps); err == nil {
 		t.Fatal("doors opening earlier than they take")
+	}
+}
+
+func TestASimulationCostsItsRuns(t *testing.T) {
+	cfg := group(1)
+	lift := energy.Lift{CarMass: 1600, Load: 1275, Balance: 0.45, MovingMass: 6000, Travel: 44, Speed: 2.5,
+		Efficiency: 0.85, Idle: 150}
+	cfg.Energy = &lift
+	r, err := sim.Run(cfg, []sim.Passenger{{ID: 0, Arrive: 0, From: 0, To: 12}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// one run up with one passenger aboard
+	want := lift.Run(75, cfg.Floors[12].Level, true)
+	near(t, r.Cars[0].Energy, want, 1e-6)
+	near(t, r.Summarise(0, 0).Energy, want, 1e-6)
+	plain, _ := sim.Run(group(1), []sim.Passenger{{ID: 0, Arrive: 0, From: 0, To: 12}})
+	if plain.Cars[0].Energy != 0 {
+		t.Fatal("energy costed unasked")
 	}
 }

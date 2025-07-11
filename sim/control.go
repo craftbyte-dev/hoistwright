@@ -36,8 +36,8 @@ func ControlNamed(name string) (Control, error) {
 	return 0, fmt.Errorf("no group control %q (eta, nearest, destination)", name)
 }
 
-// cost is how bad a car is for a call at floor heading dir under the group's control.
-func (e *engine) cost(c *carState, floor, dir int) float64 {
+// callCost is how bad a car is for a call at floor heading dir under the group's control.
+func (e *engine) callCost(c *carState, floor, dir int) float64 {
 	full := 0.0
 	if len(c.load) >= e.cfg.Car.Capacity {
 		full = 1e6

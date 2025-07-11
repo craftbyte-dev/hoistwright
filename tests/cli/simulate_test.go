@@ -195,3 +195,20 @@ func TestSimulateWithParking(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 }
+
+func TestSimulateCostsEnergy(t *testing.T) {
+	r := run("simulate", "--energy", buildingFile(t, machined))
+	contains(t, r, "the runs took", "kWh,", "Wh a passenger")
+	var doc struct {
+		Energy float64 `json:"energy_kwh"`
+	}
+	if err := json.Unmarshal([]byte(run("simulate", "--json", "--energy", buildingFile(t, machined)).out), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Energy <= 0 {
+		t.Fatalf("%+v", doc)
+	}
+	if strings.Contains(run("simulate", buildingFile(t, machined)).out, "the runs took") {
+		t.Fatal("energy shown unasked")
+	}
+}
