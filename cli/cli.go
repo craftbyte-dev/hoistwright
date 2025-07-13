@@ -96,7 +96,7 @@ func overview() string {
 	for _, n := range names {
 		fmt.Fprintf(&b, "  %-12s %s\n", n, commands[n].summary)
 	}
-	b.WriteString("\nhoistwright help <command> shows a command's options.\n")
+	b.WriteString("\nhoistwright help <command> shows a command's options; hoistwright help files, units or uses the reference.\n")
 	return b.String()
 }
 
