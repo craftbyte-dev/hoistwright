@@ -6,12 +6,13 @@ import (
 	"strings"
 
 	"github.com/craftbyte-dev/hoistwright/building"
+	"github.com/craftbyte-dev/hoistwright/config"
 	"github.com/craftbyte-dev/hoistwright/units"
 )
 
 // groupWork is what a machinery command does for one group: write its text, or return its
 // JSON document, and say whether it found the group wanting.
-type groupWork func(e env, b *building.Building, sys units.System, g *building.Group, asJSON bool) (doc map[string]any, wanting bool, err error)
+type groupWork func(e env, f *config.File, sys units.System, g *building.Group, asJSON bool) (doc map[string]any, wanting bool, err error)
 
 // perGroup runs a command over every group of a building, or the one named: the options
 // --group, --json and --units, a blank line between groups, one JSON document of them
@@ -21,10 +22,11 @@ func perGroup(e env, name string, args []string, work groupWork) error {
 	override := unitsFlag(fs)
 	group := fs.String("group", "", "only this group")
 	asJSON := fs.Bool("json", false, "write the results as JSON, in SI units")
-	return perGroupWith(e, fs, override, group, asJSON, args, work)
+	return perGroupWith(e, fs, override, group, asJSON, args, work, "")
 }
 
-func perGroupWith(e env, fs *flag.FlagSet, override, group *string, asJSON *bool, args []string, work groupWork) error {
+func perGroupWith(e env, fs *flag.FlagSet, override, group *string, asJSON *bool, args []string, work groupWork,
+	footer string) error {
 	path, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -32,10 +34,11 @@ func perGroupWith(e env, fs *flag.FlagSet, override, group *string, asJSON *bool
 	if err := checkUnits(*override); err != nil {
 		return err
 	}
-	b, sys, err := load(path, *override)
+	f, sys, err := loadFile(path, *override)
 	if err != nil {
 		return err
 	}
+	b := &f.Building
 	groups, err := groupsOf(b, *group)
 	if err != nil {
 		return err
@@ -46,7 +49,7 @@ func perGroupWith(e env, fs *flag.FlagSet, override, group *string, asJSON *bool
 		if i > 0 && !*asJSON {
 			fmt.Fprintln(e.stdout)
 		}
-		doc, short, err := work(e, b, sys, g, *asJSON)
+		doc, short, err := work(e, f, sys, g, *asJSON)
 		if err != nil {
 			return fmt.Errorf("group %s: %w", g.Name, err)
 		}
@@ -60,6 +63,8 @@ func perGroupWith(e env, fs *flag.FlagSet, override, group *string, asJSON *bool
 		if err := writeJSON(e, map[string]any{"name": b.Name, "groups": docs}); err != nil {
 			return err
 		}
+	} else if footer != "" {
+		fmt.Fprintln(e.stdout, footer)
 	}
 	if wanting {
 		return errFindings

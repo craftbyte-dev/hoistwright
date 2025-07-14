@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/craftbyte-dev/hoistwright/building"
+	"github.com/craftbyte-dev/hoistwright/config"
 	"github.com/craftbyte-dev/hoistwright/ropes"
 	"github.com/craftbyte-dev/hoistwright/units"
 )
@@ -20,7 +21,8 @@ func runRopes(e env, args []string) error {
 	return perGroup(e, "ropes", args, ropesOf)
 }
 
-func ropesOf(e env, b *building.Building, sys units.System, g *building.Group, asJSON bool) (map[string]any, bool, error) {
+func ropesOf(e env, f *config.File, sys units.System, g *building.Group, asJSON bool) (map[string]any, bool, error) {
+	b := &f.Building
 	m := b.MachineOf(g)
 	s := m.Suspension(g)
 	r, err := ropes.Factor(s)

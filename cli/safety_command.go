@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/craftbyte-dev/hoistwright/building"
+	"github.com/craftbyte-dev/hoistwright/config"
 	"github.com/craftbyte-dev/hoistwright/safety"
 	"github.com/craftbyte-dev/hoistwright/units"
 )
@@ -20,7 +21,8 @@ func runSafety(e env, args []string) error {
 	return perGroup(e, "safety", args, safetyOf)
 }
 
-func safetyOf(e env, b *building.Building, sys units.System, g *building.Group, asJSON bool) (map[string]any, bool, error) {
+func safetyOf(e env, f *config.File, sys units.System, g *building.Group, asJSON bool) (map[string]any, bool, error) {
+	b := &f.Building
 	m := b.MachineOf(g)
 	p, err := safety.For(g.Drive.Speed, m.Buffer, m.CaptiveRoller)
 	if err != nil {

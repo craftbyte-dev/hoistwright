@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/craftbyte-dev/hoistwright/building"
+	"github.com/craftbyte-dev/hoistwright/config"
 	"github.com/craftbyte-dev/hoistwright/traction"
 	"github.com/craftbyte-dev/hoistwright/units"
 )
@@ -20,7 +21,8 @@ func runTraction(e env, args []string) error {
 	return perGroup(e, "traction", args, tractionOf)
 }
 
-func tractionOf(e env, b *building.Building, sys units.System, g *building.Group, asJSON bool) (map[string]any, bool, error) {
+func tractionOf(e env, f *config.File, sys units.System, g *building.Group, asJSON bool) (map[string]any, bool, error) {
+	b := &f.Building
 	m := b.MachineOf(g)
 	in := m.Install(g)
 	cases, err := traction.Check(in)

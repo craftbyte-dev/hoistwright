@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/craftbyte-dev/hoistwright/building"
+	"github.com/craftbyte-dev/hoistwright/config"
 	"github.com/craftbyte-dev/hoistwright/drive"
 	"github.com/craftbyte-dev/hoistwright/units"
 )
@@ -20,7 +21,8 @@ func runDrive(e env, args []string) error {
 	return perGroup(e, "drive", args, driveOf)
 }
 
-func driveOf(e env, b *building.Building, sys units.System, g *building.Group, asJSON bool) (map[string]any, bool, error) {
+func driveOf(e env, f *config.File, sys units.System, g *building.Group, asJSON bool) (map[string]any, bool, error) {
+	b := &f.Building
 	m := b.MachineOf(g)
 	dm := m.Drive(g)
 	s, err := drive.Size(dm)
