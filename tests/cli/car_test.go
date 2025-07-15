@@ -30,7 +30,7 @@ func TestANarrowCarIsRatedByArea(t *testing.T) {
 
 func TestCarInUSUnitsAndAsJSON(t *testing.T) {
 	r := run("car", "--load", "3500 lb", "--units", "us")
-	contains(t, r, "a 3500 lb car may have up to", "ft2 of floor", "rated for 21 persons")
+	contains(t, r, "a 3500 lb car may have up to", "ft2 of floor", "rated for 21 persons", "at 165 lb each")
 	var doc struct {
 		Persons  int     `json:"persons"`
 		Area     float64 `json:"area_m2"`

@@ -57,7 +57,12 @@ func runEscalator(e env, args []string) error {
 			"practical_per_hour": esc.Practical(), "incline_m": round(esc.Incline(), 3), "run_m": round(esc.Run(), 3),
 			"ride_s": round(esc.Ride(), 1), "demand_5min": *demand, "needed": needed})
 	}
-	fmt.Fprintf(e.stdout, "a %d mm escalator at %s m/s rising %s at %s degrees\n", esc.Width, number(esc.Speed, 2),
+	nominal := fmt.Sprintf("%d mm", esc.Width)
+	if sys.Name == "us" {
+		// the trade names the widths in inches there: 24, 32 and 40
+		nominal = fmt.Sprintf("%d in", map[int]int{600: 24, 800: 32, 1000: 40}[esc.Width])
+	}
+	fmt.Fprintf(e.stdout, "a %s escalator at %s rising %s at %s degrees\n", nominal, sys.Write(esc.Speed, units.Speed),
 		sys.Write(esc.Rise, units.Length), number(esc.Angle, 0))
 	t := newRows(e.stdout)
 	t.row("capacity", fmt.Sprintf("%s persons an hour in practice, %s in theory", number(esc.Practical(), 0),

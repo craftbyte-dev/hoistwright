@@ -27,7 +27,7 @@ func TestEscalatorForAStore(t *testing.T) {
 	if doc.Practice != 5900 || doc.Needed != 0 || doc.Run < 9 {
 		t.Fatalf("%+v", doc)
 	}
-	contains(t, run("escalator", "--rise", "15 ft", "--units", "us"), "rising 15.0 ft")
+	contains(t, run("escalator", "--rise", "15 ft", "--units", "us"), "a 40 in escalator at 98 fpm rising 15.0 ft")
 }
 
 func TestEscalatorMistakes(t *testing.T) {

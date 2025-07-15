@@ -93,7 +93,8 @@ func runCar(e env, args []string) error {
 		fmt.Fprintf(e.stdout, "  this one is %s by %s, %s\n", sys.Write(c.Width, units.Length),
 			sys.Write(c.Depth, units.Length), sys.Write(area, units.Area))
 	}
-	fmt.Fprintf(e.stdout, "  rated for %d persons: %d by its load at 75 kg each, %d by its area\n", rated, byMass, byArea)
+	fmt.Fprintf(e.stdout, "  rated for %d persons: %d by its load at %s each, %d by its area\n", rated, byMass,
+		sys.Write(car.PersonMass, units.Mass), byArea)
 	fmt.Fprintf(e.stdout, "  crowded at %s a person it holds %d; in the up peak about %s board\n",
 		sys.Write(BodyArea, units.Area), comfort, number(p, 1))
 	if hasStd {
