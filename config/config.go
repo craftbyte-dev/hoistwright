@@ -65,6 +65,7 @@ type rawGroup struct {
 	Transfer       string           `json:"transfer"`
 	Loading        float64          `json:"loading"`
 	Home           string           `json:"home"`
+	Duty           string           `json:"duty"`
 	Machine        *rawMachine      `json:"machine"`
 	Firefighting   *rawFirefighting `json:"firefighting"`
 }
@@ -394,6 +395,12 @@ func groupOf(path string, rg rawGroup, b *building.Building) (building.Group, er
 	}
 	if g.AdvanceOpening, err = quantity(path+".advanceOpening", rg.AdvanceOpening, units.Duration, false, false); err != nil {
 		return g, err
+	}
+	switch d := strings.ToLower(strings.TrimSpace(rg.Duty)); d {
+	case "", "passenger", "service", "goods":
+		g.Duty = d
+	default:
+		return g, fmt.Errorf("%s.duty: %q is not passenger, service or goods", path, rg.Duty)
 	}
 	if rg.Loading < 0 || rg.Loading > 1 || math.IsNaN(rg.Loading) {
 		return g, fmt.Errorf("%s.loading: %v is not a share between 0 and 1", path, rg.Loading)

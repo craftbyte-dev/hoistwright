@@ -10,7 +10,7 @@
   "groups": [
     {"name": "Guest", "cars": 4, "serves": ["all"], "load": "3500 lb", "speed": "500 fpm",
      "door": {"kind": "centre", "width": "42 in"}},
-    {"name": "Service", "cars": 1, "serves": ["L", "2-14"], "load": "4500 lb", "speed": "350 fpm",
+    {"name": "Service", "cars": 1, "serves": ["L", "2-14"], "load": "4500 lb", "speed": "350 fpm", "duty": "service",
      "door": {"kind": "side", "width": "48 in"}, "firefighting": {"access": "L", "stretcher": true}}
   ],
   "templates": [

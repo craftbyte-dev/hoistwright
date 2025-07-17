@@ -46,7 +46,18 @@ func runSize(e env, args []string) error {
 	}
 	short := false
 	var docs []map[string]any
+	sized := 0
 	for i, g := range groups {
+		if !g.Graded() {
+			if !*asJSON {
+				if i > 0 {
+					fmt.Fprintln(e.stdout)
+				}
+				fmt.Fprintf(e.stdout, "group %s: a %s lift, not sized for the building's traffic\n", g.Name, g.Duty)
+			}
+			continue
+		}
+		sized++
 		z, err := b.Zone(g)
 		if err != nil {
 			return fmt.Errorf("group %s: %w", g.Name, err)
@@ -99,6 +110,9 @@ func runSize(e env, args []string) error {
 		if err := writeJSON(e, map[string]any{"name": b.Name, "criteria": f.Criteria, "groups": docs}); err != nil {
 			return err
 		}
+	}
+	if sized == 0 {
+		return usagef("no passenger group to size")
 	}
 	if short {
 		return errFindings

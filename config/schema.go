@@ -33,6 +33,7 @@ var descriptions = map[string]string{
 	"advanceOpening": "how long before the car stops its doors begin to open",
 	"loading":        "the share of rated persons boarding in the up peak; 0.8 if left out",
 	"home":           "the floor the group loads at; its lowest entrance if left out",
+	"duty":           "passenger, service or goods; only passenger groups are graded for traffic",
 	"machine":        "the drive and roping; what is left out is assumed from usual practice",
 	"carMass":        "the empty car with its sling",
 	"balance":        "the share of the rated load the counterweight carries, 0.3 to 0.6",

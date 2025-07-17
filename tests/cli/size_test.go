@@ -72,3 +72,30 @@ func TestSizeMistakes(t *testing.T) {
 		}
 	}
 }
+
+func TestSizeLeavesServiceLiftsAlone(t *testing.T) {
+	service := strings.Replace(tower, `{"name": "High", "cars": 4,`, `{"name": "High", "duty": "goods", "cars": 4,`, 1)
+	r := run("size", "--top", "1", buildingFile(t, service))
+	if r.code != cli.OK {
+		t.Fatalf("%+v", r)
+	}
+	contains(t, r, "group Low:", "group High: a goods lift, not sized for the building's traffic")
+	var doc struct {
+		Groups []struct{ Group string }
+	}
+	if err := json.Unmarshal([]byte(run("size", "--json", "--top", "1", buildingFile(t, service)).out), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if len(doc.Groups) != 1 || doc.Groups[0].Group != "Low" {
+		t.Fatalf("%+v", doc)
+	}
+	only := strings.Replace(office, `"cars": 4,`, `"cars": 4, "duty": "service",`, 1)
+	if r := run("size", buildingFile(t, only)); r.code != cli.Usage || !strings.Contains(r.err, "no passenger group") {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestTheHotelServiceLiftIsNotGraded(t *testing.T) {
+	r := run("check", "../../examples/harbour-hotel.json")
+	contains(t, r, "not graded: Service, a service lift", "of 2 measures missed")
+}

@@ -259,9 +259,13 @@ func reportSummary(w io.Writer, f *config.File, sys units.System) error {
 		for _, x := range f.Criteria.UpPeak(gr.result, gr.population) {
 			meets = meets && x.Met
 		}
+		graded := verdict(meets)
+		if !g.Graded() {
+			graded = "not graded, a " + g.Duty + " lift"
+		}
 		rows = append(rows, []string{g.Name, fmt.Sprintf("%d x %s at %s", g.Cars, sys.Write(g.Car.Load, units.Mass),
 			sys.Write(g.Drive.Speed, units.Speed)), seconds(gr.result.Interval), number(gr.result.Percent(gr.population), 1) + "%",
-			verdict(meets), verdict(grips), verdict(rf.OK), sys.Write(ds.Motor, units.Power), running})
+			graded, verdict(grips), verdict(rf.OK), sys.Write(ds.Motor, units.Power), running})
 	}
 	fmt.Fprintln(w, "## Summary")
 	fmt.Fprintln(w)

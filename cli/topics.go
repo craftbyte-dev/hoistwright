@@ -37,7 +37,7 @@ func helpFiles(w io.Writer) {
               equal floors {"run": "1-12", "level", "height", "population"}
   groups      the lift groups: {"name", "cars", "serves", "load", "speed"} and optionally
               the car's width and depth, acceleration, jerk, door, startDelay, transfer,
-              advanceOpening, loading, home, machine and firefighting
+              advanceOpening, loading, home, duty, machine and firefighting
   criteria    {"use"} and any of handling, interval, waiting, over60 and minLoad
   templates   the building's own traffic templates: {"name", "about", "periods"}
 

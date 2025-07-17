@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/craftbyte-dev/hoistwright/criteria"
 )
@@ -35,8 +36,13 @@ func runCheck(e env, args []string) error {
 	}
 	var all []groupFindings
 	missed, measured := 0, 0
+	var skipped []string
 	for i := range b.Groups {
 		g := &b.Groups[i]
+		if !g.Graded() {
+			skipped = append(skipped, fmt.Sprintf("%s, a %s lift", g.Name, g.Duty))
+			continue
+		}
 		gr, err := upPeak(b, g, 0, 0)
 		if err != nil {
 			return err
@@ -59,7 +65,8 @@ func runCheck(e env, args []string) error {
 		all = append(all, groupFindings{g.Name, found})
 	}
 	if *asJSON {
-		if err := writeJSON(e, map[string]any{"name": b.Name, "criteria": c, "groups": all, "missed": missed}); err != nil {
+		if err := writeJSON(e, map[string]any{"name": b.Name, "criteria": c, "groups": all, "missed": missed,
+			"not_graded": skipped}); err != nil {
 			return err
 		}
 	} else {
@@ -74,6 +81,9 @@ func runCheck(e env, args []string) error {
 				}
 				fmt.Fprintf(e.stdout, "  %s %s\n", mark, x)
 			}
+		}
+		if len(skipped) > 0 {
+			fmt.Fprintf(e.stdout, "not graded: %s\n", strings.Join(skipped, "; "))
 		}
 		fmt.Fprintf(e.stdout, "%d of %d measures missed\n", missed, measured)
 	}

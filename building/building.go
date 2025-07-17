@@ -45,7 +45,13 @@ type Group struct {
 	Machine *Machine
 	// Firefighting marks a firefighters lift group and says how it is used.
 	Firefighting *Firefighting
+	// Duty is passenger, service or goods; only passenger groups are graded for traffic.
+	Duty string
 }
+
+// Graded says whether a group carries the building's passengers and so is graded against
+// its standards of service.
+func (g *Group) Graded() bool { return g.Duty == "" || g.Duty == "passenger" }
 
 // Firefighting is how a firefighters lift is used.
 type Firefighting struct {
