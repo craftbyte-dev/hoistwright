@@ -19,6 +19,12 @@ func TestLintFiles(t *testing.T) {
 	if r.code != cli.Findings || !strings.Contains(r.out, "group A: the run from bottom to top takes") {
 		t.Fatalf("%+v", r)
 	}
+	if !strings.Contains(r.out, "1 notes in 1 of 2 files") {
+		t.Fatalf("no closing count:\n%s", r.out)
+	}
+	if strings.Contains(run("lint", good).out, "notes in") {
+		t.Fatal("a count for a single file")
+	}
 	var doc map[string][]struct{ Where, Message string }
 	if err := json.Unmarshal([]byte(run("lint", "--json", good, slow).out), &doc); err != nil {
 		t.Fatal(err)

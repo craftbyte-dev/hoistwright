@@ -108,7 +108,11 @@ jobs:
       - name: build
         run: go build -o hoistwright ./cmd/hoistwright
       - name: every building reads and lints
-        run: ./hoistwright lint examples/*.json
+        # Quay House keeps one slip on purpose: its firefighters lift skips the low floors
+        run: |
+          ./hoistwright lint examples/long-slab.json examples/harbour-hotel.json examples/mill-court.json
+          set +e; ./hoistwright lint examples/quay-house.json; code=$?; set -e
+          test "$code" -eq 3
       - name: traffic and machinery
         # 0 is a design in order, 3 one found wanting; anything else is a failure
         run: |

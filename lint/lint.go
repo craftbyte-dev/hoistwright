@@ -86,6 +86,36 @@ func Check(f config.File) []Note {
 		if g.Loading > 0.9 {
 			add(where, "a loading of %.2f leaves no room: 0.8 is usual", g.Loading)
 		}
+		if g.StartDelay > 1.5 {
+			add(where, "a start delay of %.1f s: modern controllers start within a second of the doors locking", g.StartDelay)
+		}
+		if g.Door.Open > 5 || g.Door.Close > 5 {
+			add(where, "doors taking %.1f s to open and %.1f s to close: is that a goods door?", g.Door.Open, g.Door.Close)
+		}
+		if g.Duty == "goods" && g.Car.Load < 1600 {
+			add(where, "a goods lift of %.0f kg: pallets and trolleys usually need 1600 kg or more", g.Car.Load)
+		}
+		if g.Firefighting != nil && len(g.Serves) < len(b.Floors) {
+			var missing []string
+			for _, fl := range b.Floors {
+				found := false
+				for _, name := range g.Serves {
+					found = found || strings.EqualFold(name, fl.Name)
+				}
+				if !found {
+					missing = append(missing, fl.Name)
+				}
+			}
+			add(where, "a firefighters lift must stop at every floor; it skips %s", strings.Join(missing, ", "))
+		}
+		if home, err := b.HomeOf(g); err == nil && !b.Floors[home].Entrance {
+			add(where, "it loads at %s, which is not an entrance: is that where people arrive?", b.Floors[home].Name)
+		}
+		if g.Machine != nil && g.Machine.Travel > 0 {
+			if d := g.Machine.Travel - rise; d > 1 || d < -1 {
+				add(where, "the machine's travel of %.1f m differs from the %.1f m between the floors it serves", g.Machine.Travel, rise)
+			}
+		}
 		if g.Machine != nil {
 			m := b.MachineOf(g)
 			if r := m.Sheave / m.RopeDiameter; r < 40 {

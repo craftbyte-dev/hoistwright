@@ -26,6 +26,7 @@ func runLint(e env, args []string) error {
 	}
 	found := 0
 	doc := map[string][]lint.Note{}
+	perFile := map[string][]lint.Note{}
 	for _, path := range files {
 		f, _, err := loadFile(path, "")
 		if err != nil {
@@ -33,6 +34,7 @@ func runLint(e env, args []string) error {
 		}
 		notes := lint.Check(*f)
 		found += len(notes)
+		perFile[path] = notes
 		if *asJSON {
 			doc[path] = append([]lint.Note{}, notes...)
 			continue
@@ -48,6 +50,14 @@ func runLint(e env, args []string) error {
 		if err := writeJSON(e, doc); err != nil {
 			return err
 		}
+	} else if len(files) > 1 {
+		noted := 0
+		for _, path := range files {
+			if n := len(perFile[path]); n > 0 {
+				noted++
+			}
+		}
+		fmt.Fprintf(e.stdout, "%d notes in %d of %d files\n", found, noted, len(files))
 	}
 	if found > 0 {
 		return errFindings

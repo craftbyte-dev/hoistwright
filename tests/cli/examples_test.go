@@ -22,7 +22,13 @@ func TestEveryExampleReadsAndLints(t *testing.T) {
 		if _, err := config.Load(path); err != nil {
 			t.Fatal(err)
 		}
-		if r := run("lint", path); r.code != cli.OK {
+		// Quay House marks its high rise group as the firefighters lift, which skips the
+		// low floors: the one slip an example keeps on purpose
+		want := cli.OK
+		if strings.HasSuffix(path, "quay-house.json") {
+			want = cli.Findings
+		}
+		if r := run("lint", path); r.code != want {
 			t.Fatalf("%s: %+v", path, r)
 		}
 		if r := run("rtt", path); r.code != cli.OK {

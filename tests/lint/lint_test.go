@@ -78,3 +78,31 @@ func TestTwoGroupsOverTheSameFloors(t *testing.T) {
 		t.Fatal("two groups over the same floors not noted")
 	}
 }
+
+func TestMoreSlipsAreNoted(t *testing.T) {
+	cases := []struct {
+		from, to string
+		want     string
+	}{
+		{`"serves": ["all"]`, `"serves": ["G", "1-11"], "firefighting": {"access": "G"}`, "a firefighters lift must stop at every floor; it skips 12"},
+		{`"serves": ["all"]`, `"serves": ["all"], "home": "3"`, "it loads at 3, which is not an entrance"},
+		{`"balance": 0.45`, `"balance": 0.45, "travel": "60 m"`, "the machine's travel of 60.0 m differs from the 44.1 m"},
+		{`"cars": 4,`, `"cars": 4, "startDelay": "2 s",`, "a start delay of 2.0 s"},
+		{`"cars": 4,`, `"cars": 4, "door": {"open": "6 s", "close": "7 s"},`, "is that a goods door?"},
+		{`"cars": 4,`, `"cars": 4, "duty": "goods",`, "a goods lift of 1275 kg"},
+	}
+	for _, c := range cases {
+		found := false
+		for _, n := range notes(t, strings.Replace(clean, c.from, c.to, 1)) {
+			found = found || strings.Contains(n.Message, c.want)
+		}
+		if !found {
+			t.Fatalf("%s: no note %q", c.to, c.want)
+		}
+	}
+	// a travel within a metre of the floors is not worth a note
+	close := strings.Replace(clean, `"balance": 0.45`, `"balance": 0.45, "travel": "44.5 m"`, 1)
+	if n := notes(t, close); len(n) != 0 {
+		t.Fatalf("%+v", n)
+	}
+}
