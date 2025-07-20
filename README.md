@@ -66,7 +66,12 @@ usual practice, and the commands say when a figure was assumed. See `examples/`.
 | `energy`, `safety`, `hoistway` | energy class, overspeed and buffers, pit and headroom |
 | `firefighting` | a firefighters lift against EN 81-72 |
 | `escalator` | capacity, size and ride of an escalator |
+| `shuttle` | express shuttles to a sky lobby, single or double deck |
+| `sensitivity`, `stops` | how the interval moves with each choice; probable stops by load |
 | `section`, `report`, `compare`, `lint` | drawings, a Markdown report, two files side by side, slips |
+
+`hoistwright help files`, `help units` and `help uses` are the reference; `hoistwright
+explain` gives short notes on the rules behind the figures.
 
 Commands that grade exit with 3 when they find something wanting, 1 when a file cannot
 be read and 2 for a mistaken command line.

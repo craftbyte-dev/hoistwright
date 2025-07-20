@@ -2,6 +2,7 @@ package cli_test
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -210,5 +211,36 @@ func TestSimulateCostsEnergy(t *testing.T) {
 	}
 	if strings.Contains(run("simulate", buildingFile(t, machined)).out, "the runs took") {
 		t.Fatal("energy shown unasked")
+	}
+}
+
+func TestSimulateOverSeveralRuns(t *testing.T) {
+	path := buildingFile(t, office)
+	r := run("simulate", "--template", "lunch", "--runs", "4", "--seed", "10", path)
+	if r.code != cli.OK {
+		t.Fatalf("%+v", r)
+	}
+	contains(t, r, "group A: the lunch template over 4 runs, seeds 10 to 13", "mean wait", "on average, from", "at worst")
+	var doc struct {
+		Runs  int
+		Means []float64 `json:"mean_waits_s"`
+		Mean  float64   `json:"mean_of_means_s"`
+		Worst float64   `json:"worst_mean_s"`
+	}
+	if err := json.Unmarshal([]byte(run("simulate", "--json", "--template", "lunch", "--runs", "3", path).out), &doc); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Runs != 3 || len(doc.Means) != 3 || doc.Worst < doc.Mean {
+		t.Fatalf("%+v", doc)
+	}
+	// the first run is the one a single run gives
+	single := simulateJSON(t, "--template", "lunch", path)
+	if math.Abs(doc.Means[0]-single.Waiting.Mean) > 0.051 {
+		t.Fatalf("first run %v against a single run's %v", doc.Means[0], single.Waiting.Mean)
+	}
+	for _, n := range []string{"0", "500"} {
+		if r := run("simulate", "--runs", n, path); r.code != cli.Usage {
+			t.Fatalf("%s runs: %+v", n, r)
+		}
 	}
 }

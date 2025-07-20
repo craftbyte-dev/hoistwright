@@ -16,7 +16,7 @@ func init() {
 	register("simulate", command{
 		summary: "simulate a group through a traffic template, passenger by passenger",
 		usage: "hoistwright simulate [--group NAME] [--template NAME] [--seed N] [--cars N] [--control eta|nearest|destination]\n" +
-			"       [--warmup MINUTES] [--park SECONDS] [--energy] [--bins] [--svg FILE] [--window MINUTES] [--hist FILE] [--json] <building.json>",
+			"       [--warmup MINUTES] [--park SECONDS] [--energy] [--runs N] [--bins] [--svg FILE] [--window MINUTES] [--hist FILE] [--json] <building.json>",
 		run: runSimulate,
 	})
 }
@@ -119,6 +119,7 @@ func runSimulate(e env, args []string) error {
 	hist := fs.String("hist", "", "draw how long people waited into this SVG file")
 	park := fs.Float64("park", 0, "send idle cars home after this many seconds")
 	costed := fs.Bool("energy", false, "also cost each run's energy from the group's machine")
+	runs := fs.Int("runs", 1, "repeat with this many seeds, from --seed up, and show how the figures spread")
 	path, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -128,6 +129,9 @@ func runSimulate(e env, args []string) error {
 	}
 	if *cars < 0 || *cars > 16 {
 		return usagef("--cars: %d is not a number of cars in a group (1 to 16)", *cars)
+	}
+	if *runs < 1 || *runs > 100 {
+		return usagef("--runs: %d is not 1 to 100", *runs)
 	}
 	if *park < 0 || *park > 3600 {
 		return usagef("--park: %v s is not 0 to 3600", *park)
@@ -153,6 +157,9 @@ func runSimulate(e env, args []string) error {
 		return usagef("--warmup: %v minutes leaves nothing of a %v minute template", *warmup, tpl.Duration()/60)
 	}
 	s := r.Summarise(o.warmup, tpl.Duration())
+	if *runs > 1 {
+		return repeatRuns(e, f, g, o, s, *runs, *asJSON)
+	}
 	if *drawing != "" {
 		title := fmt.Sprintf("group %s, %d cars, %s control: %s from %s", g.Name, cfg.Cars, cfg.Control, tpl.Name,
 			clock(o.warmup))
@@ -249,4 +256,43 @@ func writeSummary(e env, sys units.System, title string, s sim.Summary, bins boo
 		}
 		b.flush()
 	}
+}
+
+// repeatRuns simulates again with each following seed and writes how the mean and the
+// 90th percentile of waiting spread over the runs: one seed is one possible morning, and
+// a design should hold over many.
+func repeatRuns(e env, f *config.File, g *building.Group, o simOptions, first sim.Summary, runs int, asJSON bool) error {
+	means, p90s := []float64{first.Waiting.Mean}, []float64{first.Waiting.P90}
+	for k := 1; k < runs; k++ {
+		next := o
+		next.seed = o.seed + int64(k)
+		_, tpl, r, err := simulateGroup(f, g, next)
+		if err != nil {
+			return err
+		}
+		s := r.Summarise(o.warmup, tpl.Duration())
+		means = append(means, s.Waiting.Mean)
+		p90s = append(p90s, s.Waiting.P90)
+	}
+	m, p := sim.Summarise(means), sim.Summarise(p90s)
+	if asJSON {
+		rounded := make([]float64, len(means))
+		for i, v := range means {
+			rounded[i] = round(v, 1)
+		}
+		return writeJSON(e, map[string]any{"group": g.Name, "template": o.template, "runs": runs, "first_seed": o.seed,
+			"mean_waits_s": rounded, "mean_of_means_s": round(m.Mean, 1), "worst_mean_s": round(m.Max, 1),
+			"mean_p90_s": round(p.Mean, 1), "worst_p90_s": round(p.Max, 1)})
+	}
+	lo := means[0]
+	for _, v := range means {
+		lo = min(lo, v)
+	}
+	fmt.Fprintf(e.stdout, "group %s: the %s template over %d runs, seeds %d to %d\n", g.Name, o.template, runs, o.seed,
+		o.seed+int64(runs)-1)
+	t := newRows(e.stdout)
+	t.row("mean wait", fmt.Sprintf("%s on average, from %s to %s", seconds(m.Mean), seconds(lo), seconds(m.Max)))
+	t.row("90% within", fmt.Sprintf("%s on average, %s at worst", seconds(p.Mean), seconds(p.Max)))
+	t.flush()
+	return nil
 }
